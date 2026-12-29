@@ -1,0 +1,266 @@
+import gzip
+import json
+import assets
+import addons
+import profiles
+import http.client
+import os
+import secrets
+import signal
+import threading
+import time
+import voice
+from http.cookies import SimpleCookie
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+from store import GAME, ROOT, LOCK, digest, matches, write
+from game import Game, CONFIGS, archives
+from proxy import Proxy, Gate
+from lan import LAN, LOCAL_HOSTS, LanPanel, LanProxy
+
+sessions = {}
+failures = []
+local_key = secrets.token_hex(32)
+done = threading.Event()
+
+
+def action(d):
+    op = d['op']
+    name = d.get('name', '')
+    store = game.store
+    if op in ('invite','reset','remove','mute','unmute','ban','unban'):
+        result = store.change(op, name, d.get('reason','')[:100])
+        if op in ('remove','ban','reset'):
+            game.disconnect(name)
+        return result
+    if op in ('pin', 'unpin'):
+        if game.job or game.closing:
+            raise ValueError('Дождись завершения текущей операции')
+        if not (GAME / 'world/level.dat').is_file():
+            raise ValueError('Сначала создай мир')
+        store.event(game.atlas.change(d))
+    elif op == 'color':
+        if not store.member(name) or d['color'] not in profiles.PALETTE:
+            raise ValueError('Проверь ник и цвет')
+        store.member(name)['color'] = d['color']
+        store.event('Цвет ника · ' + name)
+    elif op == 'start':
+        game.start()
+    elif op in ('off','sleep','backup','restore','restart'):
+        game.task(op, name)
+    elif op == 'command':
+        command = d['text'].strip().lstrip('/')
+        if game.status() != 'online':
+            raise ValueError('Сначала запусти сервер')
+        if command.split(' ')[0].lower().split(':')[-1] in ('stop','reload','restart'):
+            raise ValueError('Используй кнопки управления сервером')
+        game.send(command)
+        store.event('Консоль · ' + command[:160])
+    elif op == 'rules':
+        return game.rules.apply(game, d['world'], d['changes'])
+    elif op == 'addon':
+        addons.configure(store, name, d['enabled'])
+    elif op == 'settings':
+        if type(d['skins']) is not bool or d['difficulty'] not in ('peaceful','easy','normal','hard') or any(
+                type(d[k]) != int or not a <= d[k] <= b for k,a,b in
+                [('sleep',0,120), ('view',4,16), ('simulation',4,12), ('keep',2,14)]):
+            raise ValueError('Проверь диапазоны значений')
+        for k in ('view','simulation','sleep','difficulty','keep','skins'):
+            game.cfg[k] = d[k]
+        store.event('Обновлены настройки')
+    elif op in ('read','write'):
+        if name not in CONFIGS or not (GAME/name).is_file() or not (GAME/name).resolve().is_relative_to(GAME):
+            raise ValueError('Файл недоступен')
+        if op == 'read':
+            return {'text': (GAME/name).read_text()}
+        if game.proc or game.job:
+            raise ValueError('Перед изменением файла выключи сервер')
+        write((GAME/name).with_suffix('.yml.bak'), (GAME/name).read_text())
+        write(GAME/name, d['text'])
+        store.event('Изменён файл · ' + name)
+    elif op == 'password':
+        if not isinstance(d['password'], str) or len(d['password']) < 8:
+            raise ValueError('Нужно не менее 8 знаков')
+        write(ROOT/'admin.hash', digest(d['password']))
+        (ROOT/'first-login.txt').unlink(missing_ok=True)
+        sessions.clear()
+    else:
+        raise ValueError('Неизвестное действие')
+    return {}
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def send(self, data, status=200, mime='application/json', cookie=None, cache='no-store', csp=assets.POLICY):
+        if not isinstance(data, bytes):
+            data = json.dumps(data, ensure_ascii=False).encode()
+        compress = mime == 'application/json' and len(data) >= 2048 and not self.server.internal
+        self.send_response(status)
+        if compress:
+            self.send_header('Vary', 'Accept-Encoding')
+            if 'gzip' in self.headers.get('Accept-Encoding', '').replace(' ', '').split(','):
+                data = gzip.compress(data, compresslevel=2)
+                self.send_header('Content-Encoding', 'gzip')
+        self.send_header('Content-Type', mime + ('; charset=utf-8' if mime.startswith(('text/', 'application/')) else ''))
+        self.send_header('Content-Length', str(len(data)))
+        self.send_header('Cache-Control', cache)
+        self.send_header('X-Content-Type-Options', 'nosniff')
+        self.send_header('Content-Security-Policy', csp)
+        if cookie is not None:
+            self.send_header('Set-Cookie', 'chank=' + cookie + '; HttpOnly; SameSite=Strict; Path=/')
+        self.end_headers()
+        if self.command != 'HEAD':
+            self.wfile.write(data)
+
+    def session(self):
+        cookies = SimpleCookie(self.headers.get('Cookie',''))
+        key = cookies['chank'].value if 'chank' in cookies else ''
+        return key if sessions.get(key,0) > time.time() else ''
+
+    def do_HEAD(self):
+        self.do_GET()
+
+    def do_GET(self):
+        if self.server.internal:
+            return self.send({},404)
+        if not self.path.startswith('/api/'):
+            asset = assets.lookup(self.path)
+            return self.send(**asset) if asset else self.send({},404)
+        if not self.session():
+            if self.path == '/api/session':
+                return self.send(None)
+            return self.send({'error':'Нужен вход'},401)
+        if self.path == '/api/completions':
+            return self.send(game.completions())
+        if self.path == '/api/profiles' or self.path.startswith('/api/skin/'):
+            with LOCK:
+                members = {n: m.copy() for n, m in game.cfg['members'].items()}
+                skins = game.cfg['skins']
+                players = game.snapshot.get('players', [])
+            if self.path == '/api/profiles':
+                return self.send(profiles.profiles(members, skins, players))
+            name, _, key = self.path.removeprefix('/api/skin/').partition('/')
+            if skins and name in members:
+                path = GAME / 'world/chank4' / (profiles.player_id(name) + '.json')
+                skin = profiles.texture(name, profiles.read(path))
+                if skin and skin['hash'] == key:
+                    try:
+                        return self.send(profiles.png(key), mime='image/png', cache='private, max-age=3600')
+                    except (OSError, ValueError, http.client.HTTPException):
+                        pass
+            return self.send({},404)
+        with LOCK:
+            if self.path in ('/api/state', '/api/session'):
+                data = game.state()
+            elif self.path == '/api/rules':
+                data = game.rules.view()
+            elif self.path == '/api/map':
+                data = game.atlas.tiles.copy()
+            else:
+                return self.send({},404)
+        self.send(data)
+
+    def internal(self, d):
+        key = self.headers.get('Authorization','')
+        if secrets.compare_digest(key,local_key):
+            if self.path == '/check':
+                return self.send({'message': 'Chank 4 · ' + game.status()})
+            if self.path == '/backup':
+                before = set(archives())
+                game.task('backup')
+                while game.job:
+                    time.sleep(.25)
+                created = set(archives())-before
+                if not created:
+                    raise ValueError('Нет новой резервной копии')
+                return self.send({'message':next(iter(created)).name})
+        if not secrets.compare_digest(key, game.token):
+            return self.send({},403)
+        if self.path == '/heartbeat':
+            return self.send(game.heartbeat_data(d))
+        if self.path == '/access':
+            with LOCK:
+                return self.send({'allowed':game.store.allowed(d['name']),
+                                  'pending':game.store.member(d['name']).get('pending',True)})
+        if self.path == '/login':
+            return self.send({'ok':game.store.authenticate(d['name'],d['password'],d['code'])})
+        self.send({},404)
+
+    def do_POST(self):
+        try:
+            length = int(self.headers.get('Content-Length',0))
+            if not 0 < length < 512000:
+                raise ValueError('Неверный размер')
+            d = json.loads(self.rfile.read(length))
+            if self.server.internal:
+                return self.internal(d)
+            if (self.headers.get_content_type() != 'application/json' or
+                self.headers.get('Host') not in self.server.allowed_hosts or
+                self.headers.get('Origin') != 'http://' + self.headers.get('Host','')):
+                return self.send({},403)
+            with LOCK:
+                if self.path == '/api/login':
+                    now = time.time()
+                    failures[:] = [x for x in failures if now-x < 60]
+                    if len(failures) >= 8:
+                        return self.send({'error':'Подожди минуту'},429)
+                    if not matches(d['password'],(ROOT/'admin.hash').read_text()):
+                        failures.append(now)
+                        return self.send({'error':'Неверный пароль'},401)
+                    token = secrets.token_urlsafe(32)
+                    sessions.clear()
+                    sessions[token] = now + 12*3600
+                    return self.send({}, cookie=token)
+                key = self.session()
+                if not key:
+                    return self.send({'error':'Нужен вход'},401)
+                if self.path == '/api/logout':
+                    sessions.pop(key,None)
+                    return self.send({},cookie='')
+                if self.path == '/api/action':
+                    return self.send(action(d))
+            if self.path == '/api/verify':
+                return self.send(game.inspect(d['name']))
+            self.send({},404)
+        except (ValueError, KeyError, TypeError, AttributeError, OSError) as exc:
+            self.send({'error':str(exc)},400)
+
+
+def serve(server, internal=False):
+    server.internal = internal
+    server.allowed_hosts = (f'{LAN.ip}:8414',) if isinstance(server, LanPanel) else LOCAL_HOSTS
+    server.game = game
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+
+if __name__ == '__main__':
+    os.umask(0o077)
+    game = Game()
+    write(ROOT/'local.key',local_key)
+    if not (ROOT/'admin.hash').exists():
+        password = secrets.token_urlsafe(18)
+        write(ROOT/'first-login.txt', password+'\n')
+        write(ROOT/'admin.hash',digest(password))
+        del password
+    signal.signal(signal.SIGTERM, lambda *_: done.set())
+    signal.signal(signal.SIGINT, lambda *_: done.set())
+    serve(ThreadingHTTPServer(('127.0.0.1',8766),Handler),True)
+    serve(Proxy(('0.0.0.0',25565),Gate))
+    serve(ThreadingHTTPServer(('0.0.0.0',8414),Handler))
+    if LAN:
+        serve(LanPanel(('0.0.0.0',8415),Handler))
+        serve(LanProxy(('0.0.0.0',25567),Gate))
+    voice.start(game, done)
+    threading.Thread(target=game.tick,daemon=True).start()
+    if game.cfg['mode'] == 'running' or (not game.store.path.exists() and os.getenv('EULA') == 'true'):
+        game.start()
+    done.wait()
+    with LOCK:
+        game.closing = True
+        stopping = game.proc if not game.job else None
+    if stopping:
+        game.request_stop(stopping)
+    while game.proc or game.job:
+        time.sleep(.2)

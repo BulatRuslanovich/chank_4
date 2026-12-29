@@ -1,0 +1,9 @@
+# The host loopback bindings in compose.yaml stay independent of these LAN listeners.
+services:
+  server:
+    environment:
+      LAN_ADDRESS: 192.168.1.13/24
+    ports:
+      - "192.168.1.13:8414:8415/tcp"
+      - "192.168.1.13:25565:25567/tcp"
+      - "192.168.1.13:24454:24456/udp"

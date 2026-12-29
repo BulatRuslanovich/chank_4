@@ -1,0 +1,177 @@
+.addon-intro {
+  min-width: min(300px, 100%);
+}
+.addon-intro p {
+  margin-top: 3px;
+}
+.addon {
+  --tone: #9dc8ff;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.addon.GSit {
+  --tone: #ffbb92;
+}
+.addon .row:first-child {
+  gap: 13px;
+}
+.addon h2 {
+  line-height: 1.3;
+}
+.addon-icon {
+  display: grid;
+  place-items: center;
+  height: 44px;
+  width: 44px;
+  border-radius: 13px;
+  flex: none;
+  color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--tone) 15%, transparent);
+}
+.addon-icon svg {
+  width: 23px;
+  height: 23px;
+}
+.addon-state {
+  margin-top: 4px;
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 7px;
+}
+.addon-state span::before {
+  content: '·';
+  margin-right: 7px;
+}
+.addon-state .enabled {
+  color: var(--accent);
+}
+.addon-state .failed {
+  color: var(--error);
+}
+.addon-state .queued {
+  color: #ffda84;
+}
+.addon-commands {
+  margin-top: auto;
+  gap: 7px;
+}
+.addon-commands code {
+  color: var(--tone);
+  background: #101318;
+  border: 1px solid var(--border);
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+.voice {
+  --tone: var(--accent);
+  position: relative;
+  background:
+    radial-gradient(ellipse at 92% -45%, #255042 0, transparent 58%),
+    linear-gradient(112deg, #192524, var(--panel));
+  border-color: #314a41;
+  gap: 0;
+}
+.voice-info {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(225px, 0.48fr);
+  align-items: end;
+  gap: 16px 26px;
+  margin-top: 12px;
+}
+.voice-info p {
+  max-width: 60ch;
+  color: #b5c3c4;
+  margin: 0 0 17px;
+}
+.voice-info a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--accent);
+  font-weight: 680;
+  min-height: 36px;
+  margin-right: 8px;
+}
+.voice-info a:hover {
+  text-decoration: underline;
+}
+.voice-info a svg {
+  width: 14px;
+}
+.voice-info kbd {
+  margin: 0 1px;
+  color: var(--accent);
+  border-color: #395749;
+  font-size: 12px;
+}
+.voice-info button {
+  background: #243734;
+  border-color: #40564f;
+}
+.voice-info button:hover {
+  background: #2c463d;
+}
+.voice-range {
+  border-radius: 12px;
+  padding: 12px 16px;
+  background: #0d191975;
+  color: #aec2bb;
+  font-size: 12.5px;
+  margin-top: -21px;
+}
+.voice-range strong {
+  color: #e6f4f0;
+  font-weight: 650;
+}
+.voice-range .row {
+  color: var(--accent);
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+.voice-range div:not(.row) {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 3px;
+}
+@media (max-width: 965px) {
+  .voice-info {
+    grid-template-columns: 1fr;
+  }
+  .voice-range {
+    margin-top: 0;
+  }
+}
+@media (max-width: 540px) {
+  .addon .row:first-child {
+    gap: 9px;
+  }
+  .addon-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+  }
+  .addon-icon svg {
+    width: 20px;
+    height: 20px;
+  }
+  .addon-state {
+    font-size: 11.5px;
+  }
+  .addon-state span::before {
+    display: none;
+  }
+  .addon-state span {
+    width: 100%;
+  }
+  .voice-info button {
+    width: 100%;
+  }
+}
+.line:has(.toggle-switch) .grow {
+  min-width: 0;
+}

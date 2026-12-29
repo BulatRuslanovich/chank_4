@@ -1,0 +1,9 @@
+state/
+.env
+__pycache__/
+plugin/target/
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/*.tsbuildinfo
+frontend/test-results/

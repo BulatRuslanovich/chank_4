@@ -1,0 +1,26 @@
+import type { Metadata } from 'next'
+import type { ReactNode } from 'react'
+import '@fontsource-variable/manrope'
+import '@fontsource/ibm-plex-mono/400.css'
+import './theme.css'
+import './atlas.css'
+import './plugins.css'
+import './adaptive.css'
+import './world.css'
+import './console.css'
+import { Shell } from '@/components/shell'
+
+export const metadata: Metadata = {
+  title: { default: 'Chank 4 · Обзор', template: '%s · Chank 4' },
+  icons: { icon: '/logo.svg' },
+  robots: { index: false, follow: false },
+}
+export default function Layout({ children }: { children: ReactNode }) {
+  return (
+    <html lang="ru">
+      <body>
+        <Shell>{children}</Shell>
+      </body>
+    </html>
+  )
+}

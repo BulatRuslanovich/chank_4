@@ -1,0 +1,17 @@
+*
+!panel/
+!plugin/
+!fetch.py
+**/__pycache__
+plugin/target
+!frontend/
+frontend/node_modules
+frontend/.next
+frontend/out
+frontend/*.tsbuildinfo
+frontend/test-results
+
+!tests/
+tests/__pycache__
+!bundle.py
+!presets/

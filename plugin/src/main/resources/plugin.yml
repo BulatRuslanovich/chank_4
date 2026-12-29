@@ -1,0 +1,12 @@
+name: Chank
+version: '1.4'
+main: ru.chank.Chank
+api-version: '26.3'
+description: Chank 4 private access and telemetry
+commands:
+  chank:
+    description: Информация о мире и личная статистика
+    aliases: [chank4]
+  atlas:
+    description: Выбрать метку Верхнего мира или отключить указатель
+    usage: /atlas [stop]
