@@ -509,6 +509,12 @@ header {
   font: 450 12.5px var(--mono);
   letter-spacing: -0.1px;
 }
+.address span {
+  max-width: min(25vw, 36ch);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 .address svg:first-child {
   color: var(--muted);
   width: 18px;

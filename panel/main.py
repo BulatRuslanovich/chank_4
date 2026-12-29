@@ -11,17 +11,17 @@ import signal
 import threading
 import time
 import voice
-from http.cookies import SimpleCookie
+from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import quote, unquote
 
 from store import GAME, ROOT, LOCK, digest, matches, write
 from game import Game, CONFIGS, archives, find_archive
 from proxy import Proxy, Gate
-from lan import LAN, LOCAL_HOSTS, LanPanel, LanProxy
+from lan import LAN, GAME_DOMAIN, PANEL_DOMAIN, LOCAL_HOSTS, LanPanel, LanProxy
 
 sessions = {}
-failures = []
+failures = {False: [], True: []}
 local_key = secrets.token_hex(32)
 done = threading.Event()
 
@@ -97,7 +97,40 @@ def action(d):
     return {}
 
 
+class HttpsPanel(ThreadingHTTPServer):
+    """Only for the private Docker network shared with Caddy."""
+    # Limit simultaneous requests independently of the LAN and Paper listeners.
+    slots = threading.BoundedSemaphore(32)
+
+    def verify_request(self, request, client_address):
+        request.settimeout(20)
+        return self.slots.acquire(False)
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self.slots.release()
+
+
 class Handler(BaseHTTPRequestHandler):
+    @property
+    def https(self):
+        return isinstance(self.server, HttpsPanel)
+
+    @property
+    def session_name(self):
+        return '__Host-chank' if self.https else 'chank'
+
+    def session_key(self, token):
+        # A session issued to an HTTP client must never work on the public site.
+        return (self.https, token)
+
+    def proper_proxy(self):
+        return (not self.https or
+                (self.headers.get_all('Host') == [PANEL_DOMAIN] and
+                 self.headers.get_all('X-Forwarded-Proto') == ['https']))
+
     def log_message(self, *args):
         pass
 
@@ -117,15 +150,24 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('X-Content-Type-Options', 'nosniff')
         self.send_header('Content-Security-Policy', csp)
         if cookie is not None:
-            self.send_header('Set-Cookie', 'chank=' + cookie + '; HttpOnly; SameSite=Strict; Path=/')
+            attrs = '; HttpOnly; SameSite=Strict; Path=/'
+            if self.https:
+                attrs += '; Secure'
+            if not cookie:
+                attrs += '; Max-Age=0'
+            self.send_header('Set-Cookie', self.session_name + '=' + cookie + attrs)
         self.end_headers()
         if self.command != 'HEAD':
             self.wfile.write(data)
 
     def session(self):
-        cookies = SimpleCookie(self.headers.get('Cookie',''))
-        key = cookies['chank'].value if 'chank' in cookies else ''
-        return key if sessions.get(key,0) > time.time() else ''
+        try:
+            cookies = SimpleCookie(self.headers.get('Cookie', ''))
+        except CookieError:
+            return None
+        key = cookies[self.session_name].value if self.session_name in cookies else ''
+        key = self.session_key(key)
+        return key if sessions.get(key, 0) > time.time() else None
 
     def do_HEAD(self):
         self.do_GET()
@@ -153,6 +195,8 @@ class Handler(BaseHTTPRequestHandler):
                     pass
 
     def do_GET(self):
+        if not self.proper_proxy():
+            return self.send({}, 403)
         if self.server.internal:
             return self.send({},404)
         if not self.path.startswith('/api/'):
@@ -186,6 +230,8 @@ class Handler(BaseHTTPRequestHandler):
         with LOCK:
             if self.path in ('/api/state', '/api/session'):
                 data = game.state()
+                if self.https:
+                    data['gameAddress'] = GAME_DOMAIN
             elif self.path == '/api/rules':
                 data = game.rules.view()
             elif self.path == '/api/map':
@@ -199,6 +245,15 @@ class Handler(BaseHTTPRequestHandler):
         if secrets.compare_digest(key,local_key):
             if self.path == '/check':
                 return self.send({'message': 'Chank 4 · ' + game.status()})
+            if self.path in ('/wake', '/sleep'):
+                with LOCK:
+                    if self.path == '/wake':
+                        if game.status() != 'sleep':
+                            raise ValueError('Мир не спит')
+                        game.start()
+                    else:
+                        game.task('sleep')
+                    return self.send({'message': 'Chank 4 · ' + game.status()})
             if self.path == '/backup':
                 before = set(archives())
                 game.task('backup')
@@ -221,29 +276,36 @@ class Handler(BaseHTTPRequestHandler):
         self.send({},404)
 
     def do_POST(self):
+        if not self.proper_proxy():
+            return self.send({}, 403)
         try:
             length = int(self.headers.get('Content-Length',0))
             if not 0 < length < 512000:
                 raise ValueError('Неверный размер')
-            d = json.loads(self.rfile.read(length))
             if self.server.internal:
-                return self.internal(d)
+                return self.internal(json.loads(self.rfile.read(length)))
+            scheme = 'https://' if self.https else 'http://'
             if (self.headers.get_content_type() != 'application/json' or
                 self.headers.get('Host') not in self.server.allowed_hosts or
-                self.headers.get('Origin') != 'http://' + self.headers.get('Host','')):
+                self.headers.get_all('Origin') != [scheme + self.headers.get('Host', '')]):
                 return self.send({},403)
+            if self.https and self.path != '/api/login' and not self.session():
+                return self.send({'error':'Нужен вход'},401)
+            d = json.loads(self.rfile.read(length))
             with LOCK:
                 if self.path == '/api/login':
                     now = time.time()
-                    failures[:] = [x for x in failures if now-x < 60]
-                    if len(failures) >= 8:
+                    recent = failures[self.https]
+                    recent[:] = [x for x in recent if now-x < 60]
+                    if len(recent) >= 8:
                         return self.send({'error':'Подожди минуту'},429)
-                    if not matches(d['password'],(ROOT/'admin.hash').read_text()):
-                        failures.append(now)
+                    password = d.get('password')
+                    if not isinstance(password, str) or not matches(password, (ROOT/'admin.hash').read_text()):
+                        recent.append(now)
                         return self.send({'error':'Неверный пароль'},401)
                     token = secrets.token_urlsafe(32)
                     sessions.clear()
-                    sessions[token] = now + 12*3600
+                    sessions[self.session_key(token)] = now + 12*3600
                     return self.send({}, cookie=token)
                 key = self.session()
                 if not key:
@@ -256,13 +318,15 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == '/api/verify':
                 return self.send(game.inspect(d['name']))
             self.send({},404)
-        except (ValueError, KeyError, TypeError, AttributeError, OSError) as exc:
+        except (ValueError, KeyError, TypeError, AttributeError, OSError, RecursionError) as exc:
             self.send({'error':str(exc)},400)
 
 
 def serve(server, internal=False):
     server.internal = internal
     server.allowed_hosts = (f'{LAN.ip}:8414',) if isinstance(server, LanPanel) else LOCAL_HOSTS
+    if isinstance(server, HttpsPanel):
+        server.allowed_hosts = (PANEL_DOMAIN,)
     server.game = game
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
@@ -281,8 +345,13 @@ if __name__ == '__main__':
     serve(ThreadingHTTPServer(('127.0.0.1',8766),Handler),True)
     serve(Proxy(('0.0.0.0',25565),Gate))
     serve(ThreadingHTTPServer(('0.0.0.0',8414),Handler))
+    if PANEL_DOMAIN:
+        serve(HttpsPanel(('0.0.0.0',8416),Handler))
     if LAN:
         serve(LanPanel(('0.0.0.0',8415),Handler))
+    if GAME_DOMAIN:
+        serve(Proxy(('0.0.0.0',965),Gate))
+    elif LAN:
         serve(LanProxy(('0.0.0.0',25567),Gate))
     voice.start(game, done)
     threading.Thread(target=game.tick,daemon=True).start()

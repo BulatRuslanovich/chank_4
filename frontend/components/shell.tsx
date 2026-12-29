@@ -39,7 +39,7 @@ import {
 } from 'lucide-react'
 import { api, ApiError, copy, message, type Action, type Server } from '@/lib/api'
 import { titles, sections } from '@/lib/routes'
-import { Context, Modal, type Confirm } from './ui'
+import { Context, Modal, usePanel, type Confirm } from './ui'
 import { AppearanceButton, AppearancePicker } from './appearance'
 import { ActionDialog, Operations } from './maintenance'
 
@@ -139,7 +139,7 @@ function Navigation({ logout, notify }: { logout: () => Promise<void>; notify: (
     0,
     navigation.findIndex((k) => path.split('/')[1] === k),
   )
-  const address = window.location.hostname + ':25565'
+  const address = usePanel().s.gameAddress ?? window.location.hostname + ':25565'
   const url = (i: number) => (i === 0 ? '/' : '/' + navigation[i] + '/')
   const matches = navigation
     .map((_, i) => i)
@@ -215,7 +215,7 @@ function Navigation({ logout, notify }: { logout: () => Promise<void>; notify: (
             className="quiet address"
             aria-label="Скопировать адрес игры"
             onClick={async () => notify((await copy(address)) ? 'Адрес сервера скопирован' : address)}
-            title="Скопировать адрес игры"
+            title={address}
           >
             <Radio />
             <span>{address}</span>

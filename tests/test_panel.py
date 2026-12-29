@@ -10,6 +10,7 @@ import time
 import unittest
 from unittest.mock import patch
 
+from domains import public_domains
 import game
 import main
 
@@ -25,7 +26,7 @@ class PanelTests(unittest.TestCase):
         (root/'game/world/level.dat').write_bytes(b'current level')
         self.enterContext(patch.object(main, 'GAME', root/'game'))
         self.enterContext(patch.object(main, 'game', game.Game(), create=True))
-        self.enterContext(patch.dict(main.sessions, {'test': time.time()+30}))
+        self.enterContext(patch.dict(main.sessions, {(False, 'test'): time.time()+30}))
         server = ThreadingHTTPServer(('127.0.0.1', 0), main.Handler)
         server.internal = False
         self.host = '127.0.0.1:' + str(server.server_port)
@@ -59,6 +60,7 @@ class PanelTests(unittest.TestCase):
         self.assertEqual(self.request('action', pin | {'x': 1.5})[0], 400)
         self.assertEqual(self.request('action', pin)[0], 200)
         data = self.request('session')[1]
+        self.assertNotIn('gameAddress', data)
         key = data['atlas']['pins'][0]['id']
         self.assertEqual(self.request('action', pin | dict(id=key, shared=True))[0], 200)
         self.assertTrue(self.request('state')[1]['atlas']['pins'][0]['shared'])
@@ -170,3 +172,115 @@ class PanelTests(unittest.TestCase):
         state = self.request('session')[1]
         self.assertIsNone(state['plan'])
         self.assertEqual(state['status'], 'sleep')
+
+
+class DomainTests(unittest.TestCase):
+    def test_public_domains_are_optional_and_independent(self):
+        self.assertEqual(public_domains({}), (None, None))
+        env = dict(PANEL_DOMAIN='admin.eu.example.org', GAME_DOMAIN='play.example.net')
+        self.assertEqual(public_domains(env), ('admin.eu.example.org', 'play.example.net'))
+
+    def test_require_complete_dns_names(self):
+        for key in ('PANEL_DOMAIN', 'GAME_DOMAIN'):
+            for bad in ['', 'https://test.org', 'bad.one:443', 'test.org/path', 'test.hello\n',
+                        '*', '_.test', '-name.test', 'a'*64 + '.test', 'bad..test', '127.0.0.1']:
+                with self.subTest(key=key, bad=bad), self.assertRaisesRegex(ValueError, key):
+                    public_domains(dict(PANEL_DOMAIN='panel.test', GAME_DOMAIN='mc.test') | {key:bad})
+
+
+class PublicPanelTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        self.enterContext(patch.object(main, 'ROOT', root))
+        self.enterContext(patch.dict(main.sessions, {(False, 'local'): time.time()+30}, clear=True))
+        self.enterContext(patch.dict(main.failures, {True: [], False: []}, clear=True))
+        from unittest.mock import Mock
+        game = Mock()
+        game.state.side_effect = dict
+        self.enterContext(patch.object(main, 'game', game, create=True))
+        self.enterContext(patch.object(main, 'PANEL_DOMAIN', 'admin.example.org'))
+        self.enterContext(patch.object(main, 'GAME_DOMAIN', 'play.example.net'))
+        from store import digest
+        (root/'admin.hash').write_text(digest('test-password'))
+        server = main.HttpsPanel(('127.0.0.1', 0), main.Handler)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        main.serve(server)
+        self.port = server.server_port
+
+    def request(self, route, payload=None, **extra):
+        headers = {'Content-Type': 'application/json', 'Host': main.PANEL_DOMAIN,
+                   'Origin': 'https://' + main.PANEL_DOMAIN, 'X-Forwarded-Proto': 'https'}
+        headers.update(extra)
+        conn = HTTPConnection('127.0.0.1', self.port, timeout=3)
+        try:
+            body = json.dumps(payload) if payload is not None else None
+            conn.request('POST' if body else 'GET', '/api/' + route, body, headers)
+            response = conn.getresponse()
+            self.data = json.loads(response.read())
+            return response.status, response.getheader('Set-Cookie')
+        finally:
+            conn.close()
+
+    def test_https_is_bound_to_the_panel(self):
+        for headers in [{'Host': 'play.example.net'}, {'X-Forwarded-Proto': 'http'}]:
+            self.assertEqual(self.request('session', **headers)[0], 403)
+        for origin in ['http://' + main.PANEL_DOMAIN, 'https://play.example.net', 'null']:
+            self.assertEqual(self.request('login', {}, Origin=origin)[0], 403)
+        for cookie in ('chank=local', '__Host-chank=local'):
+            self.assertEqual(self.request('state', Cookie=cookie)[0], 401)
+
+    def test_https_cookie_login_logout(self):
+        status, cookie = self.request('login', {'password': 'test-password'})
+        self.assertEqual(status, 200)
+        for attr in ['__Host-chank=', 'Secure', 'HttpOnly', 'SameSite=Strict', 'Path=/']:
+            self.assertIn(attr, cookie)
+        self.assertNotIn('Domain=', cookie)
+        header = cookie.split(';')[0]
+        for route in ['state', 'session']:
+            self.assertEqual(self.request(route, Cookie=header)[0], 200)
+            self.assertEqual(self.data['gameAddress'], 'play.example.net')
+        self.assertEqual(self.request('logout', {}, Cookie=header)[0], 200)
+        self.assertEqual(self.request('logout', {}, Cookie=header)[0], 401)
+
+    def test_public_login_limit_does_not_lock_out_lan(self):
+        main.failures[True] = [time.time()] * 8
+        self.assertEqual(self.request('login', {'password':'wrong'})[0], 429)
+        self.assertFalse(main.failures[False])
+
+
+class LocalControlTests(unittest.TestCase):
+    def test_only_local_key_can_change_power_state(self):
+        from unittest.mock import Mock
+        game = Mock(token='paper')
+        self.enterContext(patch.object(main, 'game', game, create=True))
+        self.enterContext(patch.object(main, 'local_key', 'private'))
+        server = ThreadingHTTPServer(('127.0.0.1', 0), main.Handler)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        main.serve(server, internal=True)
+
+        def post(path, key):
+            conn = HTTPConnection('127.0.0.1', server.server_port, timeout=3)
+            try:
+                conn.request('POST', path, '{}', {'Authorization':key})
+                response = conn.getresponse()
+                response.read()
+                return response.status
+            finally:
+                conn.close()
+
+        game.status.return_value = 'off'
+        self.assertEqual(post('/wake', 'private'), 400)
+        game.status.return_value = 'sleep'
+        self.assertEqual(post('/wake', 'paper'), 404)
+        self.assertEqual(post('/sleep', 'other'), 403)
+        game.start.assert_not_called()
+        game.task.assert_not_called()
+        self.assertEqual(post('/wake', 'private'), 200)
+        game.start.assert_called_once()
+        game.status.return_value = 'online'
+        self.assertEqual(post('/sleep', 'private'), 200)
+        game.task.assert_called_once_with('sleep')

@@ -74,6 +74,8 @@ def start(game, done):
         return game.status() == 'online' and 'voicechat' in game.snapshot.get('enabledPlugins', {})
 
     listeners = {listener(24455): lambda ip: True}  # Published only on host loopback
-    if lan.LAN:
+    if lan.GAME_DOMAIN:
+        listeners[listener(954)] = lambda ip: True
+    elif lan.LAN:
         listeners[listener(24456)] = lan.allowed
     threading.Thread(target=relay, args=(listeners, active, done), daemon=True).start()

@@ -1,0 +1,20 @@
+# Optional standalone gateway for hosts without an existing reverse proxy.
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      PANEL_DOMAIN: ${PANEL_DOMAIN:?Set PANEL_DOMAIN in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+    networks: [default, web]
+networks:
+  web:
+    external: false
+    internal: true
+volumes:
+  certificates:

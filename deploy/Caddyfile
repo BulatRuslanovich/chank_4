@@ -1,0 +1,14 @@
+{$PANEL_DOMAIN} {
+	header {
+		-Server
+		Strict-Transport-Security max-age=31536000
+		X-Frame-Options DENY
+		X-Robots-Tag "noindex, nofollow"
+		Referrer-Policy no-referrer
+	}
+	request_body {
+		max_size 512000
+	}
+	encode gzip
+	reverse_proxy chank-panel:8416
+}

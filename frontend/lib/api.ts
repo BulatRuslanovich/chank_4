@@ -60,6 +60,7 @@ export type Addon = 'voicechat' | 'GSit'
 export type Operation = 'restart' | 'backup' | 'off'
 export type Plan = { id: string; action: Operation; delay: number; remaining: number | null }
 export type Server = Settings & {
+  gameAddress?: string
   addons: Record<Addon, { version: string; enabled: boolean; launched: boolean | null }>
   enabledPlugins?: Record<string, string>
   rulesRevision: string

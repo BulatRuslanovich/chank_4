@@ -2,9 +2,9 @@
 import hashlib
 from pathlib import Path
 import shutil
-from urllib.request import Request, urlopen
 from zipfile import ZipFile
 
+from fetch import fetch
 from panel.addons import BUNDLE, CATALOG
 
 
@@ -14,9 +14,7 @@ def build():
         url = info['url']
         if not url.startswith('https://cdn.modrinth.com/data/'):
             raise ValueError(url)
-        request = Request(url, headers={'User-Agent': 'Chank4/1.0 (https://caimack.ru)'})
-        with urlopen(request, timeout=90) as response:
-            data = response.read()
+        data = fetch(url)
         if hashlib.sha512(data).hexdigest() != info['sha512']:
             raise ValueError('Invalid checksum for ' + name)
         jar = BUNDLE / (name + '.jar')

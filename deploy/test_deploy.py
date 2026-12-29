@@ -1,0 +1,54 @@
+"""Deployment checks without starting containers or contacting a router."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import unittest
+from unittest.mock import patch
+
+from deploy import ports
+
+
+class DeploymentTests(unittest.TestCase):
+    def config(self, **settings):
+        raw = subprocess.check_output(
+            ['docker', 'compose', '--env-file', '.env.example', 'config', '--format', 'json'],
+            cwd=Path(__file__).resolve().parents[1],
+            env={'PATH': os.environ['PATH'], 'HOME': os.environ['HOME'], **settings})
+        return json.loads(raw)
+
+    def test_new_install_is_local(self):
+        server = self.config()['services']['server']
+        self.assertNotIn('PANEL_DOMAIN', server['environment'])
+        self.assertEqual({p['host_ip'] for p in server['ports']}, {'127.0.0.1'})
+
+    def test_lan_bindings_follow_ip(self):
+        config = self.config(COMPOSE_FILE='compose.yaml:compose.lan.yaml',
+                             LAN_IP='10.1.2.3', LAN_PREFIX='26')
+        server = config['services']['server']
+        self.assertEqual(server['environment']['LAN_ADDRESS'], '10.1.2.3/26')
+        self.assertEqual({p['host_ip'] for p in server['ports']}, {'127.0.0.1', '10.1.2.3'})
+        self.assertNotIn('GAME_DOMAIN', server['environment'])
+
+    def test_standalone_and_shared_gateway(self):
+        for standalone in [True, False]:
+            files = 'compose.yaml:compose.public.yaml' + (':compose.caddy.yaml' if standalone else '')
+            config = self.config(COMPOSE_FILE=files, LAN_IP='10.1.2.3',
+                                 PANEL_DOMAIN='admin.example.org', GAME_DOMAIN='play.example.net')
+            server = config['services']['server']
+            self.assertEqual(server['environment']['PANEL_DOMAIN'], 'admin.example.org')
+            self.assertEqual(server['environment']['GAME_DOMAIN'], 'play.example.net')
+            self.assertNotIn(8416, {p['target'] for p in server['ports']})
+            if standalone:
+                self.assertEqual(config['services']['caddy']['environment']['PANEL_DOMAIN'],
+                                 'admin.example.org')
+                self.assertTrue(config['networks']['web']['internal'])
+            else:
+                self.assertTrue(config['networks']['web']['external'])
+
+    def test_upnp_never_replaces_existing_mapping(self):
+        other = dict(NewInternalClient='10.1.2.9', NewInternalPort='25565', NewEnabled='1')
+        with patch.object(ports, 'call', return_value=other) as request, patch('builtins.print'):
+            self.assertFalse(ports.check('10.1.2.3', None, 'TCP', 25565, 'Test', True))
+            request.assert_called_once()
+            self.assertEqual(request.call_args.args[2], 'GetSpecificPortMappingEntry')

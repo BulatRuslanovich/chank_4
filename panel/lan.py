@@ -3,10 +3,12 @@ from http.server import ThreadingHTTPServer
 from ipaddress import IPv4Address, IPv4Interface
 import os
 
+from domains import public_domains
 from proxy import Proxy
 
 
 LAN = IPv4Interface(os.environ['LAN_ADDRESS']) if os.getenv('LAN_ADDRESS') else None
+PANEL_DOMAIN, GAME_DOMAIN = public_domains(os.environ)
 LOCAL_HOSTS = ('localhost:8414', '127.0.0.1:8414')
 
 

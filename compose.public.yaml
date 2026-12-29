@@ -1,0 +1,24 @@
+# Use with compose.yaml and a Caddy gateway.
+# The shared HTTPS gateway is the only other member of chank4_web.
+services:
+  server:
+    environment:
+      LAN_ADDRESS: ${LAN_IP:?Set LAN_IP in .env}/${LAN_PREFIX:-24}
+      PANEL_DOMAIN: ${PANEL_DOMAIN:?Set PANEL_DOMAIN in .env}
+      GAME_DOMAIN: ${GAME_DOMAIN:?Set GAME_DOMAIN in .env}
+    ports:
+      - "${LAN_IP:?Set LAN_IP in .env}:8414:8415/tcp"
+      # Docker replies from these container ports use the host's main routing table.
+      - "${LAN_IP:?Set LAN_IP in .env}:25565:965/tcp"
+      - "${LAN_IP:?Set LAN_IP in .env}:24454:954/udp"
+    networks:
+      default: {}
+      web:
+        aliases: [chank-panel]
+networks:
+  web:
+    name: chank4_web
+    external: true
+
+# Used only by deploy/ports.py on the host.
+x-upnp-url: ${UPNP_URL:-}

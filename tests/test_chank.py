@@ -88,7 +88,7 @@ class ChankTests(unittest.TestCase):
     def test_lan_access(self):
         import lan
         from ipaddress import IPv4Interface
-        with patch.object(lan, 'LAN', IPv4Interface('192.168.1.13/24')):
+        with patch.object(lan, 'LAN', IPv4Interface('192.168.1.50/24')):
             self.assertTrue(lan.allowed('192.168.1.12'))
             for source in ('127.0.0.1', '172.22.0.1', '100.98.69.113', '192.168.0.12', '203.0.113.8'):
                 self.assertFalse(lan.allowed(source))
