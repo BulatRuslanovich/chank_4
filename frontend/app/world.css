@@ -97,7 +97,7 @@
 }
 .sky-value strong {
   font-size: 27px;
-  font-weight: 780;
+  font-weight: 630;
   line-height: 1.35;
   letter-spacing: -0.7px;
 }
@@ -121,15 +121,15 @@
   border-color: transparent;
   padding: 5px;
   min-height: 34px;
-  color: #c7d0de;
+  color: var(--subtle);
   gap: 6px;
 }
 .sky-options .current {
   color: var(--accent);
-  background: #25372f;
+  background: var(--selected);
 }
 .sky-options button:hover:not(:disabled) {
-  background: #303845;
+  background: var(--hover);
   color: white;
 }
 @container (max-width:425px) {
@@ -199,8 +199,8 @@
   height: 42px;
 }
 .rule-ids[aria-pressed='true'] {
-  border-color: #375544;
-  background: #25372f;
+  border-color: var(--selected-edge);
+  background: var(--selected);
   color: var(--accent);
 }
 .rule-body {
@@ -218,12 +218,12 @@
   padding: 7px 11px;
   background: transparent;
   border: 0;
-  color: #b1bbca;
-  font-weight: 640;
+  color: var(--muted);
+  font-weight: 520;
   gap: 7px;
 }
 .rule-groups button:hover {
-  background: #232932;
+  background: var(--lighter);
 }
 .rule-groups button span {
   margin-left: auto;
@@ -231,7 +231,7 @@
   color: var(--muted);
 }
 .rule-groups button[aria-pressed='true'] {
-  background: #23382f;
+  background: var(--selected);
   color: var(--accent);
 }
 .rule-groups button[aria-pressed='true'] span {
@@ -256,8 +256,8 @@
   border-bottom: 1px solid var(--border);
 }
 .rule-row.editing {
-  background: linear-gradient(100deg, transparent, #1e2d28);
-  border-bottom-color: #344940;
+  background: linear-gradient(100deg, transparent, var(--selected));
+  border-bottom-color: var(--selected-edge);
 }
 .rule-row:last-child {
   border-bottom: none;
@@ -277,7 +277,7 @@
 .rule-description code {
   display: block;
   overflow-wrap: anywhere;
-  color: #b0bbcd;
+  color: var(--subtle);
   font-size: 11.5px;
 }
 .rule-description small {
@@ -289,7 +289,7 @@
   color: var(--accent);
 }
 .star svg {
-  color: #7d8897;
+  color: var(--dim);
   width: 16px;
 }
 .star[aria-pressed='true'] svg {
@@ -302,10 +302,10 @@
 .stepper {
   display: flex;
   align-items: center;
-  border: 1px solid #353d49;
+  border: 1px solid var(--edge);
   overflow: hidden;
   border-radius: 9px;
-  background: #101318;
+  background: var(--field);
 }
 .stepper:focus-within {
   outline: 1px solid var(--accent);
@@ -345,9 +345,9 @@
   bottom: 16px;
   z-index: 4;
   padding: 12px 15px;
-  border: 1px solid #416455;
+  border: 1px solid var(--focus);
   border-radius: 14px;
-  background: #1a2c25;
+  background: var(--selected);
   box-shadow: 0 8px 40px #0007;
 }
 .rule-save .grow {
@@ -469,7 +469,8 @@
     bottom: auto;
     top: 0;
     height: 90px;
-    right: -24px;
+    right: 0;
+    mask-image: linear-gradient(90deg, transparent 53%, #000 94%);
   }
   .sleeping-world p {
     font-size: 12px;

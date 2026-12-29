@@ -244,7 +244,7 @@ export function Online() {
         </div>
       ) : (
         <div className="quiet-world">
-          <img src="/island.svg" alt="" width={100} height={72} />
+          <img src="/island.svg" alt="" width={154} height={84} />
           <strong>В мире пока тихо</strong>
           <p>Сейчас никто не играет</p>
           <InviteButton />

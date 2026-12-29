@@ -9,9 +9,9 @@
   color: #ffda90;
 }
 .maintenance.busy {
-  background: #182925;
+  background: var(--selected);
   color: var(--accent);
-  border-color: #314a41;
+  border-color: var(--selected-edge);
 }
 .maintenance p {
   margin-top: 3px;
@@ -75,8 +75,8 @@
 .schedule-options [aria-pressed='true'],
 .schedule-times [aria-pressed='true'] {
   color: var(--accent);
-  background: #1b352b;
-  border-color: #568d71;
+  background: var(--selected);
+  border-color: var(--focus);
 }
 .schedule-options + p,
 .schedule-times + p {
@@ -114,7 +114,7 @@
   background: none;
 }
 .storage meter::-webkit-meter-bar {
-  background: #303743;
+  background: var(--lighter);
   border: none;
 }
 .storage meter::-webkit-meter-optimum-value {
@@ -149,7 +149,7 @@
   display: inline-block;
   max-width: 100%;
   margin-left: 6px;
-  color: #8894a6;
+  color: var(--dim);
 }
 .backup-tools {
   display: flex;
@@ -162,11 +162,11 @@
   min-height: 36px;
 }
 .backup-tools a {
-  border: 1px solid #343b46;
+  border: 1px solid var(--edge);
   border-radius: 9px;
   display: grid;
   place-items: center;
-  color: #bccee6;
+  color: var(--subtle);
 }
 .backup-tools a:hover {
   background: var(--lighter);

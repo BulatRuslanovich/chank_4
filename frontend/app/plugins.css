@@ -45,7 +45,7 @@
   margin-right: 7px;
 }
 .addon-state .enabled {
-  color: var(--accent);
+  color: var(--success);
 }
 .addon-state .failed {
   color: var(--error);
@@ -59,7 +59,7 @@
 }
 .addon-commands code {
   color: var(--tone);
-  background: #101318;
+  background: var(--field);
   border: 1px solid var(--border);
   padding: 3px 8px;
   border-radius: 6px;
@@ -69,9 +69,9 @@
   --tone: var(--accent);
   position: relative;
   background:
-    radial-gradient(ellipse at 92% -45%, #255042 0, transparent 58%),
-    linear-gradient(112deg, #192524, var(--panel));
-  border-color: #314a41;
+    radial-gradient(ellipse at 92% -45%, var(--selected-hover) 0, transparent 58%),
+    linear-gradient(112deg, var(--selected), var(--panel));
+  border-color: var(--selected-edge);
   gap: 0;
 }
 .voice-info {
@@ -83,7 +83,7 @@
 }
 .voice-info p {
   max-width: 60ch;
-  color: #b5c3c4;
+  color: var(--subtle);
   margin: 0 0 17px;
 }
 .voice-info a {
@@ -105,26 +105,26 @@
 .voice-info kbd {
   margin: 0 1px;
   color: var(--accent);
-  border-color: #395749;
+  border-color: var(--selected-edge);
   font-size: 12px;
 }
 .voice-info button {
-  background: #243734;
-  border-color: #40564f;
+  background: var(--selected);
+  border-color: var(--selected-edge);
 }
 .voice-info button:hover {
-  background: #2c463d;
+  background: var(--selected-hover);
 }
 .voice-range {
   border-radius: 12px;
   padding: 12px 16px;
-  background: #0d191975;
-  color: #aec2bb;
+  background: #0002;
+  color: var(--muted);
   font-size: 12.5px;
   margin-top: -21px;
 }
 .voice-range strong {
-  color: #e6f4f0;
+  color: var(--ink);
   font-weight: 650;
 }
 .voice-range .row {

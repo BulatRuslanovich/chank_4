@@ -40,6 +40,7 @@ import {
 import { api, ApiError, copy, message, type Action, type Server } from '@/lib/api'
 import { titles, sections } from '@/lib/routes'
 import { Context, Modal, type Confirm } from './ui'
+import { AppearanceButton, AppearancePicker } from './appearance'
 import { ActionDialog, Operations } from './maintenance'
 
 const navigation = ['home', ...sections] as const
@@ -80,12 +81,9 @@ function Login({ reload }: { reload: () => Promise<unknown> }) {
   return (
     <main className="login">
       <Brand />
+      <AppearanceButton />
       <div className="login-inner">
-        <div className="kicker">
-          <i /> ПАНЕЛЬ УПРАВЛЕНИЯ
-        </div>
         <h1>Вход в панель</h1>
-        <p>Управление сервером Chank 4</p>
         <form
           onSubmit={(e) => {
             e.preventDefault()
@@ -125,7 +123,7 @@ function Login({ reload }: { reload: () => Promise<unknown> }) {
         </form>
       </div>
       <div className="login-foot">
-        <LockKeyhole /> Только для администратора
+        <LockKeyhole /> Панель управления сервером
       </div>
     </main>
   )
@@ -223,6 +221,7 @@ function Navigation({ logout, notify }: { logout: () => Promise<void>; notify: (
             <span>{address}</span>
             <Copy />
           </button>
+          <AppearanceButton />
           <button onClick={open} className="quick" aria-label="Поиск по разделам">
             <Search />
             <span>Поиск</span> <kbd>Ctrl K</kbd>
@@ -412,6 +411,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const [client] = useState(() => new QueryClient())
   return (
     <QueryClientProvider client={client}>
+      <AppearancePicker />
       <Session>{children}</Session>
     </QueryClientProvider>
   )

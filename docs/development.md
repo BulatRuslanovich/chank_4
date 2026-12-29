@@ -69,6 +69,12 @@ npm run check
 
 ## Оформление
 
-Обложка README использует те же пейзажи, что и панель. В README вариант зависит от темы просмотра, в панели — от времени в игре.
+[Палитры и шрифты](../frontend/app/appearance.css) задают цвета для всех разделов. [Меню оформления](../frontend/components/appearance.tsx) хранит выбор в `localStorage` по ключу `chank.appearance`. Если запись недоступна, настройки действуют до перезагрузки. Onest, Inter и JetBrains Mono входят в сборку панели.
 
-[Логотип](../frontend/public/logo.svg) · [Закат](../frontend/public/valley.png) · [Северное сияние](../frontend/public/aurora.webp) · [Запрос для ImageGen](aurora-prompt.txt)
+[Пейзаж](../frontend/lib/appearance.ts) зависит от времени в Верхнем мире. На экране входа и без игровых часов он соответствует выбранной палитре.
+
+[Закат](../frontend/public/dusk.webp) · [Иней](../frontend/public/frost.webp) · [Тайга](../frontend/public/glade.webp) · [Запросы для встроенного ImageGen](dusk-prompt.txt)
+
+[Логотип](../frontend/public/logo.svg) · [Значки обзора](../frontend/public/inventory.svg) · [Лагерь](../frontend/public/island.svg)
+
+Обложка README меняется в зависимости от темы просмотра. [Долина](../frontend/public/valley.png) · [Северное сияние](../frontend/public/aurora.webp) · [Запрос для ImageGen](aurora-prompt.txt)

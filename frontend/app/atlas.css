@@ -7,7 +7,7 @@
   transition: border-color 0.2s;
 }
 .atlas-preview:hover {
-  border-color: #507366;
+  border-color: var(--focus);
 }
 .atlas-preview:hover .more {
   color: var(--accent);
@@ -26,9 +26,9 @@
   isolation: isolate;
   overflow: hidden;
   background:
-    linear-gradient(#7abfda09 1px, transparent 1px) center / 32px 32px,
-    linear-gradient(90deg, #7abfda09 1px, transparent 1px) center / 32px 32px,
-    radial-gradient(ellipse at 50% 45%, #223d49, #121e29 58%, #0d141e);
+    linear-gradient(var(--grid-line) 1px, transparent 1px) center / 32px 32px,
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px) center / 32px 32px,
+    radial-gradient(ellipse at 50% 45%, var(--hover), var(--field) 75%);
   box-shadow: inset 0 0 0 1px #acd9ff12;
 }
 .map-sky canvas {
@@ -95,7 +95,7 @@ body:has(.expanded, dialog[open]) {
   color: #a6b8c2;
   font-weight: 600;
   letter-spacing: 0;
-  border-left: 1px solid #3b4651;
+  border-left: 1px solid var(--edge);
   padding-left: 13px;
   margin-left: 4px;
 }
@@ -121,7 +121,7 @@ body:has(.expanded, dialog[open]) {
 .pointer-readout {
   border: 1px solid #b2cfff24;
   border-radius: 10px;
-  background: #101720e8;
+  background: color-mix(in srgb, var(--panel) 92%, transparent);
   box-shadow: 0 3px 20px #0001;
   backdrop-filter: blur(8px);
 }
@@ -138,7 +138,7 @@ body:has(.expanded, dialog[open]) {
 }
 .map-tools button[aria-pressed='true'] {
   color: var(--accent);
-  background: #294239;
+  background: var(--selected);
 }
 .map-tools button:hover {
   background: #ffffff16;
@@ -150,7 +150,7 @@ body:has(.expanded, dialog[open]) {
 }
 .map-mode.segment button[aria-pressed='true'] {
   color: var(--accent);
-  background: #294239;
+  background: var(--selected);
 }
 .map-mode button {
   gap: 6px;
@@ -272,7 +272,7 @@ body:has(.expanded, dialog[open]) {
 }
 .picked {
   padding: 16px;
-  background: #11161d;
+  background: var(--field);
   border-radius: 12px;
   border: 1px solid var(--border);
 }
@@ -300,11 +300,11 @@ body:has(.expanded, dialog[open]) {
   margin-top: 15px;
   width: 100%;
   color: var(--accent);
-  background: #20352f;
-  border-color: #2c4b40;
+  background: var(--selected);
+  border-color: var(--selected-edge);
 }
 .picked > button:hover {
-  background: #29463e;
+  background: var(--selected-hover);
 }
 .landmarks {
   overflow: auto;
@@ -401,7 +401,7 @@ body:has(.expanded, dialog[open]) {
 .pin-kinds button {
   flex-direction: column;
   gap: 6px;
-  background: #111820;
+  background: var(--field);
   color: #c2ccdd;
   border-color: var(--border);
   font-size: 12px;
@@ -413,7 +413,7 @@ body:has(.expanded, dialog[open]) {
 }
 .pin-kinds button[aria-pressed='true'],
 .pin-kinds button:hover {
-  background: color-mix(in srgb, var(--tint) 12%, #111820);
+  background: color-mix(in srgb, var(--tint) 12%, var(--field));
   border-color: var(--tint);
   color: white;
 }

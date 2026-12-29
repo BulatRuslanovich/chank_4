@@ -3,9 +3,6 @@ import Link from 'next/link'
 import { useState, type CSSProperties } from 'react'
 import {
   Users,
-  Archive,
-  HardDrive,
-  Map as MapIcon,
   ChevronRight,
   Cpu,
   MemoryStick,
@@ -19,16 +16,17 @@ import {
   CloudRain,
 } from 'lucide-react'
 import { plural, chunkUnit, number, duration, gameClock, statuses } from '@/lib/api'
+import { landscape } from '@/lib/appearance'
 import { usePanel, Events } from './ui'
 import { Controls, Terminal } from './terminal'
 import { Online } from './players'
 import { AtlasPreview } from './atlas-canvas'
 
 const metrics = [
-  { title: 'Игроки', icon: Users, tint: '#75eab1', unit: '/ 10', key: 3, limit: 10 },
-  { title: 'Процессор', icon: Cpu, tint: '#77baff', unit: '%', key: 0, limit: 100 },
+  { title: 'Игроки', icon: Users, tint: 'var(--success)', unit: '/ 10', key: 3, limit: 10 },
+  { title: 'Процессор', icon: Cpu, tint: '#86b9ed', unit: '%', key: 0, limit: 100 },
   { title: 'Память', icon: MemoryStick, tint: '#c0a3ff', unit: '/ 6 ГБ', key: 1, limit: 6144 },
-  { title: 'TPS', icon: Activity, tint: '#ffba78', unit: '/ 20', key: 2, limit: 20 },
+  { title: 'TPS', icon: Activity, tint: '#f6bc80', unit: '/ 20', key: 2, limit: 20 },
 ]
 function Metric({ m }: { m: (typeof metrics)[number] }) {
   const { s } = usePanel()
@@ -106,49 +104,45 @@ function RestingStats() {
       label: 'Белый список',
       value: s.members.length,
       unit: plural(s.members.length, 'игрок', 'игрока', 'игроков'),
-      icon: Users,
-      color: '#92efb4',
+      slot: 'shield',
       href: '/access/',
     },
     {
       label: 'На карте',
       value: s.atlas.count.toLocaleString('ru-RU'),
       unit: chunkUnit(s.atlas.count),
-      icon: MapIcon,
-      color: '#82c5ff',
+      slot: 'map',
       href: '/map/',
     },
     {
       label: 'Копии мира',
       value: s.backups.length,
       unit: s.backups.some(([name]) => s.savedBackups?.[name]) ? 'всего' : '/ ' + s.keep,
-      icon: Archive,
-      color: '#c0a3ff',
+      slot: 'chest',
       href: '/backups/',
     },
     {
       label: 'Свободно',
       value: number(s.disk.free / 2 ** 30),
       unit: 'ГиБ',
-      icon: HardDrive,
-      color: '#ffca83',
+      slot: 'disk',
       href: '/backups/',
     },
   ]
   return (
-    <div className="stats resting">
-      {items.map(({ label, value, unit, icon: Icon, color, href }) => (
-        <Link className="card metric" key={label} href={href} style={{ '--tint': color } as CSSProperties}>
-          <div className="metric-name">
-            <span>
-              <Icon />
-            </span>
-            {label}
-            <ChevronRight />
+    <div className="card resting">
+      {items.map(({ label, value, unit, slot, href }) => (
+        <Link key={label} href={href}>
+          <div className="grow">
+            <div className="metric-name">
+              {label}
+              <ChevronRight />
+            </div>
+            <div className="number">
+              {value} <span>{unit}</span>
+            </div>
           </div>
-          <div className="number">
-            {value} <span>{unit}</span>
-          </div>
+          <span className={'item ' + slot} aria-hidden />
         </Link>
       ))}
     </div>
@@ -158,12 +152,13 @@ function RestingStats() {
 export function Overview() {
   const { s } = usePanel()
   const sleeping = s.status === 'sleep' || s.status === 'off'
-  const night = sleeping || ((s.time ?? 0) > 12500 && (s.time ?? 0) < 23500)
+  const scene = landscape(sleeping ? undefined : s.time)
+  const night = scene === 'night'
   const Weather = s.weather === 'Ясно' ? (night ? Moon : Sun) : CloudRain
   return (
     <>
-      <section className={'hero' + (night ? ' night' : '')}>
-        {night && (
+      <section className={'hero ' + scene}>
+        {(sleeping || night || scene === 'dusk') && (
           <div className="lights" aria-hidden>
             {Array.from({ length: 14 }, (_, i) => (
               <i

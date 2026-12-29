@@ -19,7 +19,7 @@
 .command-ghost {
   position: absolute;
   inset: 0;
-  color: #849a91;
+  color: var(--muted);
   pointer-events: none;
   user-select: none;
   white-space: pre;
@@ -41,8 +41,8 @@
   left: -1px;
   width: min(660px, calc(100% + 2px));
   z-index: 3;
-  background: #191e25;
-  border: 1px solid #39434f;
+  background: var(--panel);
+  border: 1px solid var(--edge);
   border-radius: 11px;
   padding: 5px;
   box-shadow: 0 7px 28px #0007;
@@ -94,17 +94,17 @@
   max-width: 78%;
 }
 .command-menu button:hover {
-  background: #27303b;
+  background: var(--hover);
 }
 .command-menu [aria-selected='true'] {
   color: var(--accent);
-  background: #253f38;
+  background: var(--selected);
 }
 .command-menu [aria-selected='true'] svg {
   color: inherit;
 }
 .command-menu [aria-selected='true'] span {
-  color: #b6d6c9;
+  color: var(--subtle);
 }
 .command-menu p {
   padding: 7px 10px;
