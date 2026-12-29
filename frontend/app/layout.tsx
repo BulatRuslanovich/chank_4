@@ -8,6 +8,7 @@ import './plugins.css'
 import './adaptive.css'
 import './world.css'
 import './console.css'
+import './operations.css'
 import { Shell } from '@/components/shell'
 
 export const metadata: Metadata = {

@@ -14,7 +14,7 @@ export function Controls() {
       {off && (
         <button
           className="primary"
-          disabled={pending}
+          disabled={pending || !!s.plan}
           onClick={() => run({ op: 'start' }).catch((e) => notify(message(e)))}
         >
           <Play />
@@ -25,7 +25,7 @@ export function Controls() {
         <>
           <button
             className="primary"
-            disabled={pending}
+            disabled={pending || !!s.plan}
             onClick={() =>
               confirm({
                 action: { op: 'restart' },
@@ -39,8 +39,12 @@ export function Controls() {
             Перезапустить
           </button>
           <button
-            disabled={pending || !!s.players?.length}
-            title={s.players?.length ? 'Дождись выхода игроков' : 'Усыпить до следующего подключения'}
+            disabled={pending || !!s.players?.length || !!s.connecting || !!s.plan}
+            title={
+              s.players?.length || s.connecting
+                ? 'Дождись выхода игроков'
+                : 'Усыпить до следующего подключения'
+            }
             onClick={() =>
               confirm({
                 action: { op: 'sleep' },
@@ -58,7 +62,7 @@ export function Controls() {
       {(live || ['starting', 'sleep', 'stale'].includes(s.status)) && (
         <button
           className="stop"
-          disabled={pending}
+          disabled={pending || !!s.plan}
           onClick={() =>
             confirm({
               action: { op: 'off' },

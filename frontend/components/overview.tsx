@@ -121,7 +121,7 @@ function RestingStats() {
     {
       label: 'Копии мира',
       value: s.backups.length,
-      unit: '/ ' + s.keep,
+      unit: s.backups.some(([name]) => s.savedBackups?.[name]) ? 'всего' : '/ ' + s.keep,
       icon: Archive,
       color: '#c0a3ff',
       href: '/backups/',
@@ -208,12 +208,17 @@ export function Overview() {
           </span>
         </div>
         <Controls />
-        {s.status === 'online' && !!s.sleep && !s.players?.length && s.idle > 0 && (
-          <span className="sleep-time">
-            <Moon />
-            До сна ≈ {Math.max(1, Math.ceil(s.sleep - s.idle / 60))} мин
-          </span>
-        )}
+        {s.status === 'online' &&
+          !s.plan &&
+          !s.connecting &&
+          !!s.sleep &&
+          !s.players?.length &&
+          s.idle > 0 && (
+            <span className="sleep-time">
+              <Moon />
+              До сна ≈ {Math.max(1, Math.ceil(s.sleep - s.idle / 60))} мин
+            </span>
+          )}
         {s.weather && (
           <div className="weather">
             <Weather />

@@ -57,6 +57,8 @@ export type Atlas = {
   error: string
 }
 export type Addon = 'voicechat' | 'GSit'
+export type Operation = 'restart' | 'backup' | 'off'
+export type Plan = { id: string; action: Operation; delay: number; remaining: number | null }
 export type Server = Settings & {
   addons: Record<Addon, { version: string; enabled: boolean; launched: boolean | null }>
   enabledPlugins?: Record<string, string>
@@ -81,6 +83,10 @@ export type Server = Settings & {
   audit: [number, string][]
   files: string[]
   backups: [string, number, number][]
+  savedBackups?: Record<string, string>
+  plan: Plan | null
+  phase: string
+  connecting: number
 }
 export type Action =
   | { op: 'rules'; world: Dimension; changes: Changes }
@@ -88,6 +94,9 @@ export type Action =
   | ({ op: 'pin'; id?: string } & Omit<Pin, 'id'>)
   | { op: 'unpin'; id: string }
   | { op: 'start' | 'off' | 'sleep' | 'restart' | 'backup' }
+  | { op: 'schedule'; action: Operation; delay: number }
+  | { op: 'cancel'; id: string }
+  | { op: 'bookmark'; name: string; title: string }
   | {
       op: 'restore' | 'invite' | 'remove' | 'reset' | 'mute' | 'unmute' | 'ban' | 'unban' | 'read'
       name: string

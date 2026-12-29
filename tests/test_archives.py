@@ -59,3 +59,25 @@ class ArchiveTests(unittest.TestCase):
         with patch.object(worldzip, 'check', side_effect=ValueError('CRC')), self.assertRaises(ValueError):
             game.backup(2)
         self.assertEqual(set(before), {p.name for p in game.BACKUPS.iterdir()})
+
+    def test_bookmarked_copies_are_outside_rotation_including_restore(self):
+        g = self.game
+        pinned = game.backup(2)
+        g.bookmark(pinned, '  Дом у реки  ')
+        saved = game.Game().state()['savedBackups']
+        self.assertEqual(saved, {pinned: 'Дом у реки'})
+        self.level.write_bytes(b'changed')
+        for _ in range(4):
+            previous = game.backup(2, saved=saved)
+        self.assertEqual(len(game.archives()), 3)
+        game.restore(previous, 2, saved=saved)
+        self.assertTrue(game.find_archive(pinned).exists())
+        self.assertTrue(game.find_archive(previous).exists())
+        game.restore(pinned, 2, saved=saved)
+        self.assertEqual(self.level.read_bytes(), b'current world')
+        self.assertEqual(len(game.archives()), 3)
+        g.bookmark(pinned, '')
+        game.backup(2, saved=g.state()['savedBackups'])
+        self.assertEqual(len(game.archives()), 2)
+        with self.assertRaises(ValueError):
+            game.find_archive(pinned)

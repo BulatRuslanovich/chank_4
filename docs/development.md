@@ -10,6 +10,7 @@
 | --- | --- |
 | Веб-панель | [Макет](../frontend/app/layout.tsx) · [Компоненты](../frontend/components/) · [Клиент API](../frontend/lib/api.ts) |
 | HTTP и управление Paper | [Запросы и сессии](../panel/main.py) · [Жизненный цикл](../panel/game.py) · [Архивы](../panel/worldzip.py) |
+| Обслуживание | [Таймер и предупреждения](../panel/maintenance.py) · [Планирование в панели](../frontend/components/maintenance.tsx) · [Поиск и очистка копий](../frontend/lib/backups.ts) |
 | Доступ | [Игровой прокси](../panel/proxy.py) · [Белый список](../panel/store.py) · [Домашняя сеть](../panel/lan.py) · [Голос](../panel/voice.py) |
 | Плагин Chank 1.4 | [Вход и телеметрия](../plugin/src/main/java/ru/chank/Chank.java) · [Оформление](../plugin/src/main/java/ru/chank/Style.java) · [Статистика](../plugin/src/main/java/ru/chank/Records.java) |
 | Правила мира | [Каталог правил](../panel/rulebook.py) · [Чтение и применение](../panel/rules.py) · [Данные Paper](../plugin/src/main/java/ru/chank/WorldRules.java) |

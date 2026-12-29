@@ -130,3 +130,43 @@ class PanelTests(unittest.TestCase):
         self.assertEqual(state['commandRevision'], str(path.stat().st_mtime_ns))
         self.assertNotIn('nodes', state)
         self.assertEqual(state['status'], 'sleep')
+
+    def test_bookmarks_and_downloads_require_session_and_known_archive(self):
+        name = game.backup(5)
+        path = game.BACKUPS / name
+        (game.BACKUPS / 'world-link.zip').symlink_to(path)
+        body = dict(op='bookmark', name=name, title='До стройки')
+        self.assertEqual(self.request('action', body, authenticated=False)[0], 401)
+        self.assertEqual(self.request('action', body, origin='http://elsewhere')[0], 403)
+        for title in [False, 'x'*61, 'a\nb']:
+            self.assertEqual(self.request('action', body | dict(title=title))[0], 400)
+        for wrong in ['../panel.json', 'world-link.zip', '../backups/'+name, '%2e%2e%2fpanel.json']:
+            self.assertEqual(self.request('action', body | dict(name=wrong))[0], 400)
+            self.assertEqual(self.request('backups/'+wrong)[0], 404)
+        self.assertEqual(self.request('action', body)[0], 200)
+        self.assertEqual(self.request('session')[1]['savedBackups'][name], 'До стройки')
+        self.assertEqual(self.request('backups/'+name, authenticated=False)[0], 401)
+        for method in ('GET','HEAD'):
+            conn = HTTPConnection(self.host, timeout=3)
+            try:
+                conn.request(method, '/api/backups/'+name, headers={'Cookie':'chank=test'})
+                response = conn.getresponse()
+                self.assertEqual(response.status, 200)
+                self.assertEqual(response.getheader('Content-Type'), 'application/zip')
+                self.assertIn(name, response.getheader('Content-Disposition'))
+                self.assertIn('no-store', response.getheader('Cache-Control'))
+                self.assertEqual(int(response.getheader('Content-Length')), path.stat().st_size)
+                self.assertEqual(response.read(), path.read_bytes() if method=='GET' else b'')
+            finally:
+                conn.close()
+        self.assertEqual(self.request('state')[1]['status'], 'sleep')
+
+    def test_scheduling_never_wakes_paper(self):
+        body = dict(op='schedule', action='restart', delay=60)
+        self.assertEqual(self.request('action', body, authenticated=False)[0], 401)
+        self.assertEqual(self.request('action', body, origin='http://elsewhere')[0], 403)
+        self.assertEqual(self.request('action', body)[0], 400)
+        self.assertEqual(self.request('action',dict(op='cancel', id='old'))[0], 400)
+        state = self.request('session')[1]
+        self.assertIsNone(state['plan'])
+        self.assertEqual(state['status'], 'sleep')

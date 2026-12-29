@@ -2,7 +2,6 @@
 import { useState } from 'react'
 import {
   Archive,
-  ArchiveRestore,
   Clock3,
   HardDrive,
   History,
@@ -10,26 +9,155 @@ import {
   ShieldCheck,
   ShieldAlert,
   Plus,
+  Bookmark,
+  BookmarkCheck,
+  Download,
+  Search,
+  Database,
+  ChevronRight,
 } from 'lucide-react'
-import { api, clock, message, number, plural } from '@/lib/api'
-import { usePanel, Card, Empty } from './ui'
+import { api, clock, message, number, plural, type Server } from '@/lib/api'
+import { usePanel, Card, Empty, Form, Modal } from './ui'
 import { Controls } from './terminal'
+import { archiveTime, archiveList } from '@/lib/backups'
 
 type Report = { files: number; size: number; atlas: boolean }
 type Result = Report | { error: string }
+type Copy = Server['backups'][number]
 const bytes = (n: number) => (n >= 2 ** 30 ? number(n / 2 ** 30) + ' ГиБ' : number(n / 2 ** 20) + ' МиБ')
 
+function Storage({ saved, total }: { saved: number; total: number }) {
+  const { s } = usePanel()
+  return (
+    <section className="card storage">
+      <div>
+        <HardDrive />
+        <p>Свободно на диске</p>
+        <strong>{bytes(s.disk.free)}</strong>
+        <small>из {bytes(s.disk.total)}</small>
+        <meter aria-label="Занято на диске" value={s.disk.total - s.disk.free} max={s.disk.total} />
+      </div>
+      <div>
+        <Archive />
+        <p>Архивы мира</p>
+        <strong>{bytes(total)}</strong>
+        <small>
+          {s.backups.length - saved} из {s.keep} · закреплено {saved}
+        </small>
+      </div>
+      <div>
+        <Clock3 />
+        <p>Последняя копия</p>
+        <strong>{s.backups.length ? clock(s.backups[0][2]) : '—'}</strong>
+        <small>МСК</small>
+      </div>
+    </section>
+  )
+}
+
+function BookmarkDialog({ archive, close }: { archive: Copy; close: () => void }) {
+  const { s, run } = usePanel()
+  const [name, , at] = archive
+  const title = s.savedBackups?.[name] ?? ''
+  const [remove, setRemove] = useState(false)
+  return (
+    <Modal title={remove ? 'Открепить копию?' : title ? 'Название копии' : 'Закрепить копию'} close={close}>
+      <Form
+        close={close}
+        danger={remove}
+        label={remove ? 'Открепить' : title ? 'Сохранить' : 'Закрепить'}
+        submit={async (data) => {
+          const text = remove ? '' : String(data.get('title')).trim()
+          if (!remove && !text) throw Error('Введи название')
+          await run(
+            { op: 'bookmark', name, title: text },
+            remove ? 'Копия откреплена' : title ? 'Название сохранено' : 'Копия закреплена',
+          )
+          close()
+        }}
+      >
+        {remove ? (
+          <p>
+            «{title}» вернётся в общий список. При следующем сохранении сервер может удалить эту копию, если
+            она окажется за пределами лимита.
+          </p>
+        ) : (
+          <>
+            <label>
+              Название · {archiveTime(at)}
+              <input
+                required
+                autoFocus
+                name="title"
+                defaultValue={title}
+                maxLength={60}
+                placeholder="Перед походом в Энд"
+              />
+            </label>
+            <p>Закреплённые копии хранятся сверх лимита. Сервер пропускает их при автоматической очистке.</p>
+            {title && (
+              <button className="quiet red-text" type="button" onClick={() => setRemove(true)}>
+                Открепить копию
+              </button>
+            )}
+          </>
+        )}
+      </Form>
+    </Modal>
+  )
+}
+
+function CheckResult({ result }: { result: Result }) {
+  if ('error' in result)
+    return (
+      <p role="alert" className="error">
+        {result.error}
+      </p>
+    )
+  return (
+    <p className="green-text" role="status">
+      Проверено · {number(result.files)} {plural(result.files, 'файл', 'файла', 'файлов')} ·{' '}
+      {bytes(result.size)} после распаковки · {result.atlas ? 'с картой' : 'без карты'}
+    </p>
+  )
+}
+
+function actionTitle(title: string, at: number) {
+  return title + ' · ' + archiveTime(at)
+}
+
 export function Backups() {
-  const { s, confirm } = usePanel()
+  const { s, confirm, pending } = usePanel()
   const [checking, check] = useState('')
   const [results, set] = useState<Record<string, Result>>({})
+  const [editing, edit] = useState<Copy | null>(null)
+  const [query, search] = useState('')
+  const [pinnedOnly, filter] = useState(false)
   const idle = ['off', 'sleep', 'error'].includes(s.status)
-  const total = s.backups.reduce((sum, [, size]) => sum + size, 0)
-  async function inspect(name: string) {
+  const { rows, saved, total, expiring } = archiveList(s, query, pinnedOnly)
+  async function inspect([name, , at]: Copy, restore = false) {
     check(name)
     try {
       const data = await api<Report>('verify', { name })
       set((previous) => ({ ...previous, [name]: data }))
+      if (restore && s.disk.free >= data.size * 2) {
+        const label = s.savedBackups?.[name] ? s.savedBackups[name] + ' · ' + archiveTime(at) : name
+        confirm({
+          action: { op: 'restore', name },
+          title: 'Заменить текущий мир?',
+          detail:
+            'Архив «' +
+            label +
+            '» проверен. После распаковки он займёт ' +
+            bytes(data.size) +
+            '. Сначала сервер сохранит текущий мир. ' +
+            (data.atlas
+              ? 'Карта и метки вернутся к состоянию на момент копирования.'
+              : 'В архиве нет карты. Метки исчезнут, рельеф придётся открыть заново.'),
+          label: 'Восстановить',
+          danger: true,
+        })
+      }
     } catch (error) {
       set((previous) => ({ ...previous, [name]: { error: message(error) } }))
     } finally {
@@ -38,28 +166,7 @@ export function Backups() {
   }
   return (
     <>
-      <section className="card storage">
-        <div>
-          <HardDrive />
-          <p>Свободно на диске</p>
-          <strong>{bytes(s.disk.free)}</strong>
-          <small>из {bytes(s.disk.total)}</small>
-        </div>
-        <div>
-          <Archive />
-          <p>Архивы мира</p>
-          <strong>{bytes(total)}</strong>
-          <small>
-            {s.backups.length} из {s.keep}
-          </small>
-        </div>
-        <div>
-          <Clock3 />
-          <p>Последняя копия</p>
-          <strong>{s.backups.length ? clock(s.backups[0][2]) : '—'}</strong>
-          <small>МСК</small>
-        </div>
-      </section>
+      <Storage saved={saved} total={total} />
       <Card
         icon={Archive}
         title="Копии мира"
@@ -67,7 +174,7 @@ export function Backups() {
         tools={
           <button
             className="primary"
-            disabled={!idle && s.status !== 'online'}
+            disabled={pending || !!s.plan || (!idle && s.status !== 'online')}
             onClick={() =>
               confirm({
                 title: 'Создать резервную копию?',
@@ -84,80 +191,137 @@ export function Backups() {
           </button>
         }
       >
-        <p>Проверка читает все файлы архива и сверяет контрольные суммы. Играть в это время можно.</p>
-        {s.backups.length ? (
-          s.backups.map(([name, size, at]) => {
-            const result = results[name]
-            const invalid = result && 'error' in result
-            const busy = checking === name
-            return (
-              <div key={name} className="line">
-                <div className="archive-icon">
-                  {invalid ? (
+        {!!s.backups.length && (
+          <div className="bar wrap backup-filter">
+            <div className="segment">
+              <button aria-pressed={!pinnedOnly} onClick={() => filter(false)}>
+                Все · {s.backups.length}
+              </button>
+              <button aria-pressed={pinnedOnly} onClick={() => filter(true)}>
+                <Bookmark /> Закреплённые · {saved}
+              </button>
+            </div>
+            <label className="find">
+              <Search />
+              <input
+                aria-label="Поиск копий"
+                type="search"
+                value={query}
+                onChange={(e) => search(e.target.value)}
+                placeholder="Название, дата или файл"
+              />
+            </label>
+          </div>
+        )}
+        {!!expiring.size && !pinnedOnly && !query && (
+          <p className="rotation-hint">
+            После проверки следующей копии сервер удалит {expiring.size}{' '}
+            {plural(expiring.size, 'старый архив', 'старых архива', 'старых архивов')}. Закрепи нужные записи.
+          </p>
+        )}
+        {rows.map((archive) => {
+          const [name, size, at] = archive
+          const title = s.savedBackups?.[name]
+          const result = results[name]
+          const invalid = result && 'error' in result
+          const short = result && !invalid && result.size * 2 > s.disk.free
+          const busy = checking === name
+          const label = title ? 'Изменить закреплённую копию' : 'Закрепить копию'
+          return (
+            <div key={name} className="backup-row">
+              <button
+                className={'archive-icon icon ' + (title ? 'saved' : '')}
+                disabled={pending || !!s.phase}
+                title={label}
+                aria-label={actionTitle(label, at)}
+                onClick={() => edit(archive)}
+              >
+                {title ? <BookmarkCheck /> : <Bookmark />}
+              </button>
+              <div className="grow">
+                <strong>{title || archiveTime(at)}</strong>
+                {expiring.has(name) && <span className="rotation-note">До следующей копии</span>}
+                <p>
+                  {title && archiveTime(at) + ' · '}
+                  {bytes(size)}{' '}
+                  <span className="mono" title={name}>
+                    {name}
+                  </span>
+                </p>
+                {result && !busy && <CheckResult result={result} />}
+                {short && (
+                  <p className="error">Для восстановления нужно {bytes(result.size * 2)} свободного места.</p>
+                )}
+              </div>
+              <div className="backup-tools">
+                <button disabled={!!checking || !!s.phase} onClick={() => inspect(archive)}>
+                  {busy ? (
+                    <LoaderCircle className="spin" />
+                  ) : invalid ? (
                     <ShieldAlert className="red-text" />
-                  ) : result ? (
-                    <ShieldCheck className="green-text" />
                   ) : (
-                    <ArchiveRestore />
+                    <ShieldCheck className={result ? 'green-text' : ''} />
                   )}
-                </div>
-                <div className="grow">
-                  <strong>
-                    {clock(at)} · {bytes(size)}
-                  </strong>
-                  <p className="mono">{name}</p>
-                  {result &&
-                    !busy &&
-                    (invalid ? (
-                      <p role="alert" className="error">
-                        {result.error}
-                      </p>
-                    ) : (
-                      <p className="green-text" role="status">
-                        Проверено · {number(result.files)} {plural(result.files, 'файл', 'файла', 'файлов')} ·{' '}
-                        {bytes(result.size)} после распаковки{result.atlas ? ' · с картой' : ''}
-                      </p>
-                    ))}
-                </div>
-                <button disabled={!!checking || s.status === 'backup'} onClick={() => inspect(name)}>
-                  {busy ? <LoaderCircle className="spin" /> : <ShieldCheck />}
                   {busy ? 'Проверка…' : 'Проверить'}
                 </button>
                 <button
-                  disabled={!idle || busy || invalid}
-                  title={idle ? 'Восстановить мир' : 'Сначала останови сервер'}
-                  onClick={() =>
-                    confirm({
-                      action: { op: 'restore', name },
-                      title: 'Заменить текущий мир?',
-                      detail:
-                        'После проверки архива сервер сохранит текущий мир и восстановит копию ' +
-                        name +
-                        '. Карта и метки тоже вернутся к состоянию на момент копирования. В старых копиях их может не быть.',
-                      label: 'Восстановить',
-                      danger: true,
-                    })
-                  }
+                  disabled={!idle || !!checking || !!short || !!invalid || pending}
+                  title={idle ? 'Проверить архив перед восстановлением' : 'Сначала останови сервер'}
+                  onClick={() => inspect(archive, true)}
                 >
-                  <History />
-                  Восстановить
+                  <History /> Восстановить
                 </button>
+                <a
+                  className="icon"
+                  title="Скачать ZIP"
+                  aria-label={actionTitle('Скачать ZIP', at)}
+                  download={name}
+                  href={'/api/backups/' + encodeURIComponent(name)}
+                >
+                  <Download />
+                </a>
               </div>
-            )
-          })
-        ) : (
-          <Empty icon={Archive} title="Копий пока нет">
-            <p>Здесь появятся архивы мира и персонажей.</p>
+            </div>
+          )
+        })}
+        {!rows.length && (
+          <Empty
+            icon={pinnedOnly ? Bookmark : Database}
+            title={
+              !s.backups.length ? 'Копий пока нет' : query ? 'Копии не найдены' : 'Нет закреплённых копий'
+            }
+          >
+            <p>
+              {!s.backups.length
+                ? 'Здесь появятся архивы мира и персонажей.'
+                : query
+                  ? 'Попробуй другую дату или название.'
+                  : 'Нажми на закладку слева от даты, чтобы сохранить копию сверх лимита.'}
+            </p>
+            {!!s.backups.length && (
+              <button
+                onClick={() => {
+                  search('')
+                  filter(false)
+                }}
+              >
+                Все копии <ChevronRight />
+              </button>
+            )}
           </Empty>
         )}
       </Card>
       <Card icon={History} title="Автоматическое сохранение" tools={<Controls />}>
         <p>
           При выключении или переходе в сон копия создаётся, если с последней прошло больше суток. В 23:40 МСК
-          создаётся дополнительная копия, если мир запущен и пуст. Старые копии удаляются только после
-          проверки новой.
+          сервер сохраняет запущенный мир, если в нём никого нет.
+        </p>
+        <p>
+          Закладка защищает копию от очистки. Проверка ZIP доступна во время игры. Скачивай мир только на
+          доверенные устройства.
         </p>
       </Card>
+      {editing && <BookmarkDialog archive={editing} close={() => edit(null)} />}
     </>
   )
 }

@@ -39,7 +39,8 @@ import {
 } from 'lucide-react'
 import { api, ApiError, copy, message, type Action, type Server } from '@/lib/api'
 import { titles, sections } from '@/lib/routes'
-import { Context, Form, Modal, type Confirm } from './ui'
+import { Context, Modal, type Confirm } from './ui'
+import { ActionDialog, Operations } from './maintenance'
 
 const navigation = ['home', ...sections] as const
 const icons = {
@@ -392,25 +393,12 @@ function Session({ children }: { children: ReactNode }) {
               Нет связи. Показаны последние полученные данные.
             </div>
           )}
+          <Operations />
           {s.fault && <div className="warning">{s.fault}</div>}
           {children}
         </main>
       </div>
-      {confirm && (
-        <Modal title={confirm.title} close={() => ask(null)}>
-          <Form
-            close={() => ask(null)}
-            label={confirm.label}
-            danger={confirm.danger}
-            submit={async () => {
-              await run(confirm.action, confirm.action.op === 'unpin' ? 'Метка удалена' : 'Запрос принят')
-              ask(null)
-            }}
-          >
-            <p>{confirm.detail}</p>
-          </Form>
-        </Modal>
-      )}
+      {confirm && <ActionDialog confirm={confirm} close={() => ask(null)} />}
       {toast && (
         <div role="status" className="toast">
           <Check />

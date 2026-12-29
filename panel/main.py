@@ -6,15 +6,17 @@ import profiles
 import http.client
 import os
 import secrets
+import shutil
 import signal
 import threading
 import time
 import voice
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import quote, unquote
 
 from store import GAME, ROOT, LOCK, digest, matches, write
-from game import Game, CONFIGS, archives
+from game import Game, CONFIGS, archives, find_archive
 from proxy import Proxy, Gate
 from lan import LAN, LOCAL_HOSTS, LanPanel, LanProxy
 
@@ -46,6 +48,12 @@ def action(d):
         store.event('Цвет ника · ' + name)
     elif op == 'start':
         game.start()
+    elif op == 'schedule':
+        game.schedule(d['action'], d['delay'])
+    elif op == 'cancel':
+        game.cancel_plan(d['id'])
+    elif op == 'bookmark':
+        game.bookmark(name, d['title'])
     elif op in ('off','sleep','backup','restore','restart'):
         game.task(op, name)
     elif op == 'command':
@@ -122,6 +130,28 @@ class Handler(BaseHTTPRequestHandler):
     def do_HEAD(self):
         self.do_GET()
 
+    def download(self, name):
+        # A concurrent rotation may unlink the archive after open. Stream the
+        # original descriptor without holding up logins or Paper heartbeats.
+        try:
+            with LOCK:
+                stream = find_archive(name).open('rb')
+        except (ValueError, OSError):
+            return self.send({'error': 'Архив не найден'}, 404)
+        with stream:
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/zip')
+            self.send_header('Content-Length', str(os.fstat(stream.fileno()).st_size))
+            self.send_header('Content-Disposition', "attachment; filename*=UTF-8''" + quote(name, safe=''))
+            self.send_header('Cache-Control', 'private, no-store')
+            self.send_header('X-Content-Type-Options', 'nosniff')
+            self.end_headers()
+            if self.command != 'HEAD':
+                try:
+                    shutil.copyfileobj(stream, self.wfile, length=128 * 1024)
+                except ConnectionError:
+                    pass
+
     def do_GET(self):
         if self.server.internal:
             return self.send({},404)
@@ -134,6 +164,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send({'error':'Нужен вход'},401)
         if self.path == '/api/completions':
             return self.send(game.completions())
+        if self.path.startswith('/api/backups/'):
+            return self.download(unquote(self.path.removeprefix('/api/backups/')))
         if self.path == '/api/profiles' or self.path.startswith('/api/skin/'):
             with LOCK:
                 members = {n: m.copy() for n, m in game.cfg['members'].items()}

@@ -1,0 +1,245 @@
+.maintenance {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 15px 18px;
+  border: 1px solid #5b4933;
+  background: linear-gradient(112deg, #30271e, #201f20);
+  border-radius: 14px;
+  color: #ffda90;
+}
+.maintenance.busy {
+  background: #182925;
+  color: var(--accent);
+  border-color: #314a41;
+}
+.maintenance p {
+  margin-top: 3px;
+  color: #c2b9ae;
+}
+.maintenance-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  background: #ffda9010;
+  border-radius: 10px;
+}
+.maintenance [role='timer'] {
+  font-size: 22px;
+  letter-spacing: -0.05em;
+}
+.maintenance button {
+  background: #ffffff05;
+  color: var(--ink);
+  border-color: #ffffff30;
+}
+.maintenance button:hover {
+  background: #ffffff12;
+}
+.maintenance-players {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.maintenance-players svg {
+  color: var(--accent);
+}
+.schedule-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+.schedule-options button {
+  flex-direction: column;
+  padding: 12px 4px;
+  line-height: 1.35;
+  white-space: normal;
+  font-size: 12px;
+}
+.schedule-options button svg {
+  width: 20px;
+  height: 20px;
+}
+.schedule-times {
+  display: flex;
+  gap: 7px;
+}
+.schedule-times button {
+  flex: 1;
+  padding: 6px 4px;
+}
+.schedule-options [aria-pressed='true'],
+.schedule-times [aria-pressed='true'] {
+  color: var(--accent);
+  background: #1b352b;
+  border-color: #568d71;
+}
+.schedule-options + p,
+.schedule-times + p {
+  min-height: 3em;
+}
+@media (max-width: 640px) {
+  .maintenance {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 10px;
+    padding: 13px;
+  }
+  .maintenance-icon {
+    display: none;
+  }
+  .maintenance .grow {
+    grid-column: 1/-1;
+  }
+  .maintenance.busy {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .maintenance.busy small {
+    grid-column: 1/-1;
+  }
+  .maintenance button {
+    grid-column: 2;
+  }
+}
+.storage meter {
+  display: block;
+  width: 100%;
+  height: 8px;
+  margin-top: 9px;
+  border: none;
+  background: none;
+}
+.storage meter::-webkit-meter-bar {
+  background: #303743;
+  border: none;
+}
+.storage meter::-webkit-meter-optimum-value {
+  background: #88b9f4;
+}
+.storage meter::-moz-meter-bar {
+  background: #88b9f4;
+}
+.backup-row {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 16px 0;
+  border-top: 1px solid var(--border);
+}
+.backup-row:last-child {
+  padding-bottom: 0;
+}
+.backup-row .archive-icon.saved {
+  border-color: #6d5632;
+  color: #ffda84;
+  background: #362e21;
+}
+.backup-row strong {
+  font-size: 14px;
+}
+.backup-row p {
+  margin-top: 3px;
+  font-size: 12px;
+}
+.backup-row .mono {
+  display: inline-block;
+  max-width: 100%;
+  margin-left: 6px;
+  color: #8894a6;
+}
+.backup-tools {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.backup-tools button {
+  font-size: 12px;
+  padding: 6px 11px;
+  min-height: 36px;
+}
+.backup-tools a {
+  border: 1px solid #343b46;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  color: #bccee6;
+}
+.backup-tools a:hover {
+  background: var(--lighter);
+  color: var(--accent);
+}
+.backup-filter .find {
+  min-width: 185px;
+}
+.backup-filter .find input {
+  min-width: 0;
+}
+.backups + .card p + p {
+  margin-top: 8px;
+}
+@media (max-width: 960px) {
+  .backup-row .mono {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .backup-row {
+    display: grid;
+    grid-template-columns: 36px minmax(0, 1fr);
+    gap: 10px;
+  }
+  .backup-tools {
+    grid-column: 1/-1;
+  }
+  .backup-tools button {
+    flex: auto;
+    padding-inline: 7px;
+  }
+  .backup-filter .segment {
+    width: 100%;
+  }
+  .backup-filter .segment button {
+    flex: auto;
+    padding-inline: 6px;
+  }
+  .backup-tools button,
+  .backup-tools a {
+    min-height: 40px;
+  }
+  .storage meter {
+    display: none;
+  }
+}
+@media (max-width: 390px) {
+  .backup-tools button svg {
+    display: none;
+  }
+  .backup-tools button {
+    font-size: 11.5px;
+  }
+}
+.backups .rotation-hint {
+  margin: -2px 0 15px;
+  font-size: 12px;
+}
+.rotation-note {
+  display: inline-block;
+  color: #e4b575;
+  background: #e4b5750c;
+  border: 1px solid #e4b5752e;
+  font-size: 11px;
+  font-weight: 650;
+  border-radius: 6px;
+  margin-left: 8px;
+  padding: 1px 6px;
+}
+@media (max-width: 480px) {
+  .rotation-note {
+    display: table;
+    margin: 3px 0;
+  }
+}
