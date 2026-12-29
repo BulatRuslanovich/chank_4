@@ -22,6 +22,7 @@ COPY bundle.py .
 COPY panel/addons.py panel/addons.json panel/
 COPY presets/ presets/
 RUN python3 bundle.py
+RUN apt-get -o Acquire::Retries=4 update && apt-get -o Acquire::Retries=4 install -y --no-install-recommends sox libsox-fmt-mp3 python3-mutagen && rm -rf /var/lib/apt/lists/*
 
 COPY --from=plugin /build/target/chank.jar /app/Chank.jar
 COPY panel/ panel/

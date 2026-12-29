@@ -4,6 +4,7 @@ import { Terminal } from '@/components/terminal'
 import { WorldMap } from '@/components/map'
 import { Backups } from '@/components/backups'
 import { Plugins } from '@/components/plugins'
+import { Paintings } from '@/components/paintings'
 import { Discs } from '@/components/discs'
 import { World } from '@/components/world'
 import { Files, SettingsForm } from '@/components/tools'
@@ -31,6 +32,8 @@ export default async function Page({ params }: Props) {
       return <WorldMap />
     case 'plugins':
       return <Plugins />
+    case 'paintings':
+      return <Paintings />
     case 'discs':
       return <Discs />
     case 'files':

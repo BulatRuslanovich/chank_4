@@ -185,7 +185,7 @@ export function Plugins() {
         <div className="line">
           <ShieldCheck />
           <div className="grow">
-            <strong>Chank 4 · {s.enabledPlugins?.Chank || '1.5'}</strong>
+            <strong>Chank 4 · {s.enabledPlugins?.Chank || '1.6'}</strong>
             <p>Вход по приглашению, навигация /atlas и статистика игроков</p>
           </div>
           <span className="tag">Обязательный</span>

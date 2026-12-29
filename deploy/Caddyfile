@@ -9,7 +9,10 @@
 	request_body /api/discs {
 		max_size 52428800
 	}
-	@other not path /api/discs
+	request_body /api/paintings {
+		max_size 1048578
+	}
+	@other not path /api/discs /api/paintings
 	request_body @other {
 		max_size 512000
 	}

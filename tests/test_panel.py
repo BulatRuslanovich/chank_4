@@ -160,7 +160,7 @@ class PanelTests(unittest.TestCase):
 
         def heartbeat(**extra):
             return server.heartbeat_data(dict(tiles={}, players=[dict(name='Alice')], spawnX=0, spawnZ=0,
-                enabledPlugins=dict(voicechat='1', CustomDiscs='1', packetevents='1'), **extra))['disc']
+                enabledPlugins=dict(voicechat='1', CustomDiscs='1', packetevents='1'), **extra))['delivery']
 
         self.assertIsNone(heartbeat())
         self.assertEqual(self.request('discs/give', body | dict(name='@a'))[0], 400)
@@ -168,17 +168,80 @@ class PanelTests(unittest.TestCase):
             for result, expected in [('Нет места', 400), ('ok', 200)]:
                 delivery = pool.submit(self.request, 'discs/give', body)
                 for _ in range(100):
-                    if server.discs.pending:
+                    if server.delivery.pending:
                         break
                     time.sleep(.01)
                 job = heartbeat()
                 self.assertEqual(job['label'], 'Chank — Мир')
                 self.assertEqual(job['file'], body['id'] + '.mp3')
-                self.assertIsNone(heartbeat(discReceipt=dict(id='old', result='ok')))
+                self.assertIsNone(heartbeat(receipt=dict(id='old', result='ok')))
                 self.assertFalse(delivery.done())
-                self.assertIsNone(heartbeat(discReceipt=dict(id=job['id'], result=result)))
+                self.assertIsNone(heartbeat(receipt=dict(id=job['id'], result=result)))
                 self.assertEqual(delivery.result()[0], expected)
-                self.assertNotIn('discReceipt', server.snapshot)
+                self.assertNotIn('receipt', server.snapshot)
+
+    def test_paintings_validate_pixels_and_survive_sleep(self):
+        def upload(image, **headers):
+            return self.music(image, 'paintings', **{'Content-Type': 'application/octet-stream', **headers})
+
+        full = bytes([8, 8]) + bytes([247]) * 1048576
+        small = bytes([1, 1]) + bytes([4]) * 16384
+        self.assertEqual(self.request('paintings', authenticated=False)[0], 401)
+        self.assertEqual(upload(small, Cookie='')[0], 401)
+        self.assertEqual(upload(small, Origin='https://elsewhere')[0], 403)
+        self.assertEqual(upload(small, **{'X-Title': 'a%0Ab'})[0], 400)
+        for bad in (small[:-1], small + b'x', small[:-1]+bytes([248]), small[:-1]+bytes([0]),
+                    bytes([9, 1])+bytes([4])*9*16384):
+            self.assertEqual(upload(bad)[0], 400)
+        self.assertEqual(self.request('paintings')[1]['paintings'], [])
+        status, _, raw = upload(full)
+        self.assertEqual(status, 200)
+        picture = json.loads(raw)
+        self.assertEqual(picture['title'], 'Мир')
+        self.assertEqual(upload(full)[0], 200)
+        self.assertEqual(game.Game().paintings.gallery()['paintings'], [picture])
+        path = 'paintings/' + picture['id']
+        self.assertEqual(self.music(route=path, Cookie='')[0], 401)
+        self.assertEqual(self.music(route=path)[2], full)
+        self.assertEqual(self.music(route='paintings/../../panel.json')[0], 404)
+        self.assertEqual(self.request('paintings/give', dict(id=picture['id'], name='Alice'))[0], 400)
+        self.assertEqual(self.request('state')[1]['status'], 'sleep')
+        self.assertEqual(self.request('action', dict(op='removePainting', id=picture['id']))[0], 200)
+        self.assertEqual(self.music(route=path)[0], 404)
+
+    def test_caimack_is_private_read_only_and_rejects_stale_entries(self):
+        library = main.game.caimack
+        library.root = game.ROOT / 'caimack'
+        self.assertEqual(self.request('caimack'), (200, dict(connected=False, tracks=[])))
+        library.root.mkdir()
+        source = library.root / 'song.mp3'
+        source.write_bytes(self.sample[:427] + self.sample)
+        (library.root / 'other.mp3').symlink_to(source)
+        (library.root / 'skip.txt').write_bytes(b'ignored')
+        self.assertEqual(self.request('caimack', authenticated=False)[0], 401)
+        with patch('caimack.metadata', return_value=(
+                dict(format='MP3', artist='Artist', title='Track'), (b'image', 'image/png'))):
+            catalog = self.request('caimack')[1]
+            self.assertTrue(catalog['connected'])
+            self.assertEqual(len(catalog['tracks']), 1)
+            track = catalog['tracks'][0]
+            key = track['id']
+            self.assertNotIn('path', track)
+            self.assertEqual(self.request('caimack/import', track, authenticated=False)[0], 401)
+            self.assertEqual(self.request('caimack/import', track | {'id': '../song.mp3'})[0], 400)
+            for route in ['caimack/cover/'+key, 'caimack/audio/'+key]:
+                self.assertEqual(self.music(route=route, Cookie='')[0], 401)
+            self.assertEqual(self.music(route='caimack/cover/'+key)[2], b'image')
+            self.assertEqual(self.music(route='caimack/audio/'+key, Range='bytes=0-9')[2], self.sample[:10])
+            self.assertEqual(self.request('caimack/import', track)[0], 200)
+            self.assertTrue(self.request('caimack/import', track)[1]['existing'])
+            self.assertEqual(len(self.request('discs')[1]), 1)
+            self.assertEqual(source.read_bytes(), self.sample[:427] + self.sample)
+            source.write_bytes(b'changed')
+            self.assertEqual(self.request('caimack/import', track)[0], 400)
+            self.assertEqual(self.music(route='caimack/audio/'+key)[0], 404)
+            source.unlink()
+            self.assertEqual(self.request('caimack?refresh=1')[1]['tracks'], [])
 
     def test_world_rules_require_login_and_never_wake_paper(self):
         self.assertEqual(self.request('rules', authenticated=False)[0], 401)

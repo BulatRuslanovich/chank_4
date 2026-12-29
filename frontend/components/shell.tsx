@@ -20,6 +20,7 @@ import {
   Map as MapIcon,
   Blocks,
   Disc3,
+  Images,
   Folder,
   Archive,
   Settings,
@@ -55,6 +56,7 @@ const icons = {
   map: MapIcon,
   plugins: Blocks,
   discs: Disc3,
+  paintings: Images,
   files: Folder,
   backups: Archive,
   settings: Settings,
@@ -308,6 +310,8 @@ function Session({ children }: { children: ReactNode }) {
       setHistory([])
       qc.removeQueries({ queryKey: ['completions'] })
       qc.removeQueries({ queryKey: ['discs'] })
+      qc.removeQueries({ queryKey: ['paintings'] })
+      qc.removeQueries({ queryKey: ['caimack'] })
     }
   }, [state.data === null, qc])
   async function expire() {
@@ -339,6 +343,7 @@ function Session({ children }: { children: ReactNode }) {
       if (input.op === 'password') await expire()
       else if (input.op !== 'read') {
         await qc.invalidateQueries({ queryKey: ['server'] })
+        if (input.op === 'removePainting') await qc.invalidateQueries({ queryKey: ['paintings'] })
         if (input.op === 'removeDisc') await qc.invalidateQueries({ queryKey: ['discs'] })
         if (['invite', 'color', 'remove', 'settings', 'restore'].includes(input.op))
           await qc.invalidateQueries({ queryKey: ['profiles'] })

@@ -46,11 +46,14 @@ public final class Chank extends JavaPlugin implements Listener {
     private final Atlas atlas = new Atlas();
     private final Style style = new Style();
     private final Records records = new Records(getLogger());
-    private JsonObject discReceipt;
+    private final Paintings paintings = new Paintings(this);
+    private JsonObject deliveryReceipt;
 
     @Override public void onEnable() {
         Bukkit.getPluginManager().registerEvents(this, this);
         Bukkit.getPluginManager().registerEvents(style, this);
+        paintings.load();
+        Bukkit.getPluginManager().registerEvents(paintings, this);
         Bukkit.getPluginManager().registerEvents(records, this);
         Bukkit.getPluginManager().registerEvents(atlas, this);
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event ->
@@ -182,13 +185,15 @@ public final class Chank extends JavaPlugin implements Listener {
     }
 
     // CustomDiscs 6.0.5 reads the filename from the PDC and the title from lore[0].
-    private String giveDisc(JsonObject request, JsonObject allow) {
+    private String giveItem(JsonObject request, JsonObject allow) {
         String name = request.get("player").getAsString();
         Player player = Bukkit.getPlayerExact(name);
         if (player == null || !player.getName().equals(name) || !allow.has(name) || player.isDead())
             return "Игрок вышел, потерял доступ или ещё не возродился";
         if (System.currentTimeMillis() > request.get("expires").getAsLong())
             return "Время выдачи истекло";
+        if (request.get("kind").getAsString().equals("painting"))
+            return paintings.give(player, request.get("file").getAsString(), request.get("label").getAsString());
         var plugin = Bukkit.getPluginManager().getPlugin("CustomDiscs");
         if (plugin == null || !plugin.isEnabled() || !plugin.getConfig().getBoolean("music-disc-enable", true))
             return "Пластинки отключены в CustomDiscs";
@@ -210,7 +215,7 @@ public final class Chank extends JavaPlugin implements Listener {
     private void publish() {
         if (sending.get()) return;
         var data = new JsonObject();
-        if (discReceipt != null) data.add("discReceipt", discReceipt);
+        if (deliveryReceipt != null) data.add("receipt", deliveryReceipt);
         var plugins = new JsonObject();
         for (var plugin : Bukkit.getPluginManager().getPlugins())
             if (plugin.isEnabled()) plugins.addProperty(plugin.getName(), plugin.getPluginMeta().getVersion());
@@ -234,14 +239,14 @@ public final class Chank extends JavaPlugin implements Listener {
                 policy.getAsJsonArray("muted").forEach(n -> names.add(n.getAsString()));
                 muted = names;
                 Bukkit.getScheduler().runTask(this, () -> {
-                    if (policy.has("disc") && !policy.get("disc").isJsonNull()) {
-                        var request = policy.getAsJsonObject("disc");
+                    if (policy.has("delivery") && !policy.get("delivery").isJsonNull()) {
+                        var request = policy.getAsJsonObject("delivery");
                         var receipt = new JsonObject();
                         receipt.add("id", request.get("id"));
-                        receipt.addProperty("result", giveDisc(request, policy.getAsJsonObject("allow")));
-                        discReceipt = receipt;
+                        receipt.addProperty("result", giveItem(request, policy.getAsJsonObject("allow")));
+                        deliveryReceipt = receipt;
                     } else {
-                        discReceipt = null;
+                        deliveryReceipt = null;
                     }
                     atlas.sync(policy.getAsJsonArray("pins"));
                     style.colors = policy.getAsJsonObject("colors");

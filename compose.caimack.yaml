@@ -1,0 +1,10 @@
+# Optional, local Caimack library. No database or session credentials.
+services:
+  server:
+    volumes:
+      - type: bind
+        source: ${CAIMACK_MUSIC:-../music-streaming/storage/music}
+        target: /caimack
+        read_only: true
+        bind:
+          create_host_path: false

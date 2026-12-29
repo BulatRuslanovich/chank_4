@@ -12,8 +12,8 @@
 | HTTP и управление Paper | [Запросы и сессии](../panel/main.py) · [Жизненный цикл](../panel/game.py) · [Архивы](../panel/worldzip.py) |
 | Обслуживание | [Таймер и предупреждения](../panel/maintenance.py) · [Планирование в панели](../frontend/components/maintenance.tsx) · [Поиск и очистка копий](../frontend/lib/backups.ts) |
 | Доступ | [Игровой прокси](../panel/proxy.py) · [Белый список](../panel/store.py) · [Домашняя сеть](../panel/lan.py) · [Голос](../panel/voice.py) |
-| Плагин Chank 1.5 | [Вход и телеметрия](../plugin/src/main/java/ru/chank/Chank.java) · [Оформление](../plugin/src/main/java/ru/chank/Style.java) · [Статистика](../plugin/src/main/java/ru/chank/Records.java) |
-| Пластинки | [Коллекция и выдача](../panel/discs.py) · [Интерфейс](../frontend/components/discs.tsx) · [Создание предмета в Paper](../plugin/src/main/java/ru/chank/Chank.java) |
+| Плагин Chank 1.6 | [Вход и телеметрия](../plugin/src/main/java/ru/chank/Chank.java) · [Оформление](../plugin/src/main/java/ru/chank/Style.java) · [Статистика](../plugin/src/main/java/ru/chank/Records.java) |
+| Пластинки | [Коллекция](../panel/discs.py) · [Выдача](../panel/delivery.py) · [Импорт Caimack](../panel/caimack.py) · [Интерфейс](../frontend/components/discs.tsx) · [Создание предмета в Paper](../plugin/src/main/java/ru/chank/Chank.java) |
 | Правила мира | [Каталог правил](../panel/rulebook.py) · [Чтение и применение](../panel/rules.py) · [Данные Paper](../plugin/src/main/java/ru/chank/WorldRules.java) |
 | Подсказки | [Каталог Paper](../plugin/src/main/java/ru/chank/CommandCatalog.java) · [Подбор вариантов](../frontend/lib/completion.ts) · [Строка ввода](../frontend/components/command-line.tsx) |
 | Карта | [Сбор рельефа](../plugin/src/main/java/ru/chank/Atlas.java) · [Хранение](../panel/atlas.py) · [Отображение](../frontend/components/map.tsx) |
@@ -35,6 +35,12 @@
 Загрузка MP3 идёт через авторизованный POST `/api/discs`. Только для этого пути [Caddy](../deploy/Caddyfile) принимает до 50 МиБ. Содержимое проходит проверку границ кадров MPEG Layer III. Имя файла формируется из SHA-256. Панель отдаёт звук по идентификатору с поддержкой диапазонов байтов.
 
 Панель передаёт задание один раз в ответе на heartbeat. Chank проверяет срок и доступ, добавляет предмет в основном потоке и передаёт результат со следующим heartbeat. При обновлении CustomDiscs проверь ключ `customdiscs:customdisc` и первую строку описания предмета в проигрывателе.
+
+## Картины
+
+[Редактор](../frontend/components/art-editor.tsx) обрезает изображение локально и переводит цвета в палитру Paper. [Галерея](../panel/paintings.py) принимает два байта размеров в блоках и по одному индексу цвета на пиксель в порядке строк. Максимум 1 048 578 байт. Исходная фотография остаётся на устройстве пользователя.
+
+[Paintings](../plugin/src/main/java/ru/chank/Paintings.java) при выдаче сохраняет копию в мире. При первом размещении плагин проверяет прямоугольник пустых рамок, создаёт заблокированные карты и сохраняет их номера. Повторные размещения используют те же номера. При загрузке мира Chank снова назначает этим картам обработчики отрисовки.
 
 ## Данные карты
 

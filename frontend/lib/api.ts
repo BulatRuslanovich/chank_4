@@ -92,7 +92,7 @@ export type Server = Settings & {
 export type Action =
   | { op: 'rules'; world: Dimension; changes: Changes }
   | { op: 'addon'; name: Exclude<Addon, 'packetevents'>; enabled: boolean }
-  | { op: 'removeDisc'; id: string }
+  | { op: 'removeDisc' | 'removePainting'; id: string }
   | ({ op: 'pin'; id?: string } & Omit<Pin, 'id'>)
   | { op: 'unpin'; id: string }
   | { op: 'start' | 'off' | 'sleep' | 'restart' | 'backup' }

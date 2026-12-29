@@ -3,9 +3,11 @@
 import { useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Disc3, Gift, Pause, Play, Trash2, Upload } from 'lucide-react'
+import { Disc3, Gift, Music2, Pause, Play, Trash2, Upload } from 'lucide-react'
 import { api, ApiError, duration, message, number } from '@/lib/api'
 import { Card, Form, Modal, More, usePanel } from './ui'
+import { GiveItem, useRecipients } from './give-item'
+import { Caimack } from './caimack'
 
 type Track = { id: string; title: string; artist: string; seconds: number; size: number }
 const megabyte = 1024 * 1024
@@ -94,10 +96,10 @@ function UploadDisc({ close }: { close: () => void }) {
 }
 
 export function Discs() {
-  const { s, notify, confirm } = usePanel()
+  const { notify, confirm } = usePanel()
   const [adding, setAdding] = useState(false)
   const [gift, setGift] = useState<Track>()
-  const [sending, setSending] = useState(false)
+  const [caimack, setCaimack] = useState(false)
   const [search, setSearch] = useState('')
   const [selected, setSelected] = useState('')
   const [playing, setPlaying] = useState(false)
@@ -112,20 +114,7 @@ export function Discs() {
   const results = tracks.filter((t) =>
     (t.artist + ' ' + t.title).toLowerCase().includes(search.trim().toLowerCase()),
   )
-  const players =
-    s.players?.filter((p) => s.members.some((m) => m.name === p.name && !m.banned && !m.pending)) || []
-  const active =
-    s.status === 'online'
-      ? s.enabledPlugins?.CustomDiscs && s.enabledPlugins.packetevents && s.enabledPlugins.voicechat
-      : s.addons.CustomDiscs.enabled
-  const reason = !active
-    ? 'Проверь плагины и перезапусти мир для выдачи пластинок.'
-    : s.status !== 'online'
-      ? 'Выдача станет доступна после запуска мира.'
-      : !players.length
-        ? 'Для выдачи нужен игрок в сети.'
-        : ''
-
+  const { reason, active } = useRecipients(true)
   function play(track: Track) {
     const player = audio.current
     if (!player) return
@@ -146,6 +135,14 @@ export function Discs() {
           <h2>Музыка в мире</h2>
           <p>Вставь пластинку в проигрыватель. Музыку услышат игроки рядом с модом Simple Voice Chat.</p>
         </div>
+        <button
+          onClick={() => {
+            audio.current?.pause()
+            setCaimack(true)
+          }}
+        >
+          <Music2 /> Выбрать из Caimack
+        </button>
         <button className="primary" onClick={() => setAdding(true)}>
           <Upload />
           Загрузить MP3
@@ -181,7 +178,8 @@ export function Discs() {
               <>
                 <h2>Добавь первую пластинку</h2>
                 <p>
-                  Загрузи MP3 и укажи исполнителя и название. В панели можно слушать музыку, даже когда мир спит.
+                  Загрузи MP3 и укажи исполнителя и название. В панели можно слушать музыку, даже когда мир
+                  спит.
                 </p>
               </>
             )}
@@ -263,47 +261,22 @@ export function Discs() {
           }}
         />
       )}
+      {caimack && (
+        <Caimack
+          close={() => setCaimack(false)}
+          imported={(id) => {
+            setSelected(id)
+            setSearch('')
+          }}
+        />
+      )}
       {gift && (
-        <Modal title="Выдать пластинку" close={() => !sending && setGift(undefined)}>
-          <Form
-            label={sending ? 'Ждём ответ Paper…' : 'Выдать'}
-            close={() => setGift(undefined)}
-            submit={async (data) => {
-              const name = data.get('name')
-              if (reason) throw Error(reason)
-              setSending(true)
-              try {
-                await api('discs/give', { name, id: gift.id })
-                notify('Пластинка выдана игроку ' + name)
-                setGift(undefined)
-              } catch (e) {
-                throw Error(
-                  e instanceof ApiError
-                    ? e.message
-                    : 'Нет подтверждения. Проверь инвентарь перед повторной выдачей.',
-                )
-              } finally {
-                setSending(false)
-              }
-            }}
-          >
-            <strong className="disc-caption">
-              {gift.artist} — {gift.title}
-            </strong>
-            <label>
-              Игрок в сети
-              <select name="name" required disabled={sending} defaultValue="">
-                <option value="" disabled>
-                  Выбери игрока
-                </option>
-                {players.map((p) => (
-                  <option key={p.name}>{p.name}</option>
-                ))}
-              </select>
-            </label>
-            <p>{reason || 'В инвентаре игрока должен быть свободный слот.'}</p>
-          </Form>
-        </Modal>
+        <GiveItem
+          kind="discs"
+          id={gift.id}
+          label={gift.artist + ' — ' + gift.title}
+          close={() => setGift(undefined)}
+        />
       )}
     </>
   )

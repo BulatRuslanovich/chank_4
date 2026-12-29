@@ -117,6 +117,7 @@ final class Style implements Listener, CommandExecutor {
             body.add(DialogBody.plainMessage(note("Голос рядом   •   V с модом Simple Voice Chat")));
         if (plugins.isPluginEnabled("CustomDiscs"))
             body.add(DialogBody.plainMessage(note("Свои пластинки   •   Вставь в проигрыватель, слушай с Simple Voice Chat")));
+        body.add(DialogBody.plainMessage(note("Картины   •   ПКМ по верхней левой рамке на стене")));
         if (plugins.isPluginEnabled("GSit"))
             body.add(DialogBody.plainMessage(note("/sit   •   Сесть     /lay   •   Лечь     /crawl   •   Ползти")));
         p.showDialog(Dialog.create(b -> b.empty().base(DialogBase.builder(brand()).body(body).build())

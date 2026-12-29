@@ -22,6 +22,15 @@ class DeploymentTests(unittest.TestCase):
         self.assertNotIn('PANEL_DOMAIN', server['environment'])
         self.assertEqual({p['host_ip'] for p in server['ports']}, {'127.0.0.1'})
 
+    def test_caimack_mount_is_optional_and_read_only(self):
+        volumes = self.config()['services']['server']['volumes']
+        self.assertNotIn('/caimack', [v['target'] for v in volumes])
+        config = self.config(COMPOSE_FILE='compose.yaml:compose.caimack.yaml', CAIMACK_MUSIC='/music')
+        mount = next(v for v in config['services']['server']['volumes'] if v['target'] == '/caimack')
+        self.assertEqual(mount['source'], '/music')
+        self.assertTrue(mount['read_only'])
+        self.assertFalse(mount['bind'].get('create_host_path', False))
+
     def test_lan_bindings_follow_ip(self):
         config = self.config(COMPOSE_FILE='compose.yaml:compose.lan.yaml',
                              LAN_IP='10.1.2.3', LAN_PREFIX='26')

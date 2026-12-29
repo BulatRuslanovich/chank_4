@@ -3,6 +3,7 @@ import json
 import assets
 import addons
 import profiles
+import paintings
 import re
 import http.client
 import os
@@ -69,8 +70,11 @@ def action(d):
         return game.rules.apply(game, d['world'], d['changes'])
     elif op == 'addon':
         addons.configure(store, name, d['enabled'])
-    elif op == 'removeDisc':
-        game.discs.remove(d['id'])
+    elif op in ('removeDisc', 'removePainting'):
+        if game.delivery.pending:
+            raise ValueError('Дождись выдачи предмета')
+        library = game.discs if op == 'removeDisc' else game.paintings
+        library.remove(d['id'])
     elif op == 'settings':
         if type(d['skins']) is not bool or d['difficulty'] not in ('peaceful','easy','normal','hard') or any(
                 type(d[k]) != int or not a <= d[k] <= b for k,a,b in
@@ -197,10 +201,13 @@ class Handler(BaseHTTPRequestHandler):
                 except ConnectionError:
                     pass
 
-    def audio(self, key):
+    def audio(self, key, caimack=False):
         try:
             with LOCK:
-                _, path = game.discs.find(key)
+                if caimack:
+                    path = game.caimack.find(key).path
+                else:
+                    _, path = game.discs.find(key)
                 stream = path.open('rb')
         except (ValueError, OSError):
             return self.send({'error': 'Пластинка не найдена'}, 404)
@@ -226,7 +233,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header('Content-Range', f'bytes {start}-{end}/{size}')
             left = end - start + 1
             self.send_header('Content-Length', str(left))
-            self.send_header('Content-Type', 'audio/mpeg')
+            self.send_header('Content-Type', 'audio/flac' if path.suffix.lower() == '.flac' else 'audio/mpeg')
             self.send_header('Accept-Ranges', 'bytes')
             self.send_header('Cache-Control', 'private, no-store')
             self.send_header('X-Content-Type-Options', 'nosniff')
@@ -256,6 +263,27 @@ class Handler(BaseHTTPRequestHandler):
             return self.send({'error':'Нужен вход'},401)
         if self.path == '/api/completions':
             return self.send(game.completions())
+        if self.path in ('/api/caimack', '/api/caimack?refresh=1'):
+            return self.send(game.caimack.catalog(refresh='?' in self.path))
+        if self.path.startswith('/api/caimack/audio/'):
+            return self.audio(self.path.removeprefix('/api/caimack/audio/'), caimack=True)
+        if self.path.startswith('/api/caimack/cover/'):
+            try:
+                image, mime = game.caimack.cover(self.path.removeprefix('/api/caimack/cover/'))
+                return self.send(image, mime=mime)
+            except (OSError, ValueError):
+                return self.send({'error': 'Нет обложки'}, 404)
+        if self.path == '/api/paintings':
+            try:
+                return self.send(game.paintings.gallery())
+            except (OSError, ValueError):
+                return self.send({'error': 'Не удалось прочитать галерею'}, 500)
+        if self.path.startswith('/api/paintings/'):
+            try:
+                _, path = game.paintings.find(self.path.removeprefix('/api/paintings/'))
+                return self.send(path.read_bytes(), mime='application/octet-stream')
+            except (OSError, ValueError):
+                return self.send({'error': 'Картина не найдена'}, 404)
         if self.path == '/api/discs':
             try:
                 return self.send(list(game.discs.tracks().values())[::-1])
@@ -336,17 +364,26 @@ class Handler(BaseHTTPRequestHandler):
         try:
             length = int(self.headers.get('Content-Length',0))
             upload = not self.server.internal and self.path == '/api/discs'
-            if not upload and not 0 < length < 512000:
+            painting = not self.server.internal and self.path == '/api/paintings'
+            if not upload and not 0 < length <= (paintings.MAX_BYTES if painting else 511999):
                 raise ValueError('Неверный размер')
             if self.server.internal:
                 return self.internal(json.loads(self.rfile.read(length)))
             scheme = 'https://' if self.https else 'http://'
-            if (self.headers.get_content_type() != ('audio/mpeg' if upload else 'application/json') or
+            mime = 'audio/mpeg' if upload else 'application/octet-stream' if painting else 'application/json'
+            if (self.headers.get_content_type() != mime or
                 self.headers.get('Host') not in self.server.allowed_hosts or
                 self.headers.get_all('Origin') != [scheme + self.headers.get('Host', '')]):
                 return self.send({},403)
             if self.path != '/api/login' and not self.session():
                 return self.send({'error':'Нужен вход'},401)
+            if painting:
+                self.connection.settimeout(30)
+                data = self.rfile.read(length)
+                if len(data) != length:
+                    raise ValueError('Загрузка прервана')
+                return self.send(game.paintings.add(data, unquote(self.headers.get('X-Title', ''), errors='strict'),
+                                                    self.session))
             if upload:
                 self.connection.settimeout(30)
                 return self.send(game.discs.upload(self.rfile, length,
@@ -378,8 +415,10 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(action(d))
             if self.path == '/api/verify':
                 return self.send(game.inspect(d['name']))
-            if self.path == '/api/discs/give':
-                game.discs.give(game, d['id'], d['name'])
+            if self.path == '/api/caimack/import':
+                return self.send(game.caimack.import_track(game.discs, d, self.session))
+            if self.path in ('/api/discs/give', '/api/paintings/give'):
+                game.delivery.give(game, 'disc' if self.path == '/api/discs/give' else 'painting', d['id'], d['name'])
                 return self.send({})
             self.send({},404)
         except (ValueError, KeyError, TypeError, AttributeError, OSError, RecursionError) as exc:
