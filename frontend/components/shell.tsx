@@ -19,6 +19,7 @@ import {
   Earth,
   Map as MapIcon,
   Blocks,
+  Disc3,
   Folder,
   Archive,
   Settings,
@@ -53,6 +54,7 @@ const icons = {
   world: Earth,
   map: MapIcon,
   plugins: Blocks,
+  discs: Disc3,
   files: Folder,
   backups: Archive,
   settings: Settings,
@@ -305,6 +307,7 @@ function Session({ children }: { children: ReactNode }) {
     if (state.data === null) {
       setHistory([])
       qc.removeQueries({ queryKey: ['completions'] })
+      qc.removeQueries({ queryKey: ['discs'] })
     }
   }, [state.data === null, qc])
   async function expire() {
@@ -336,6 +339,7 @@ function Session({ children }: { children: ReactNode }) {
       if (input.op === 'password') await expire()
       else if (input.op !== 'read') {
         await qc.invalidateQueries({ queryKey: ['server'] })
+        if (input.op === 'removeDisc') await qc.invalidateQueries({ queryKey: ['discs'] })
         if (['invite', 'color', 'remove', 'settings', 'restore'].includes(input.op))
           await qc.invalidateQueries({ queryKey: ['profiles'] })
       }

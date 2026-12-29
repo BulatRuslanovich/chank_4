@@ -8,5 +8,15 @@
     "version": "3.9.0",
     "url": "https://cdn.modrinth.com/data/GOHbQGyX/versions/qANr4L2u/GSit-3.9.0.jar",
     "sha512": "482d2efdd861cb61e3917c5a0a7c8d05b710177c2d3a95003f4ecdd625db44e08437cf6b92e008457ad6f1e4cefe21565cdf251a82152db89973ad58198f4ee7"
+  },
+  "packetevents": {
+    "version": "2.15.1",
+    "url": "https://cdn.modrinth.com/data/HYKaKraK/versions/qayhOCO2/packetevents-spigot-2.15.1.jar",
+    "sha512": "778350591da94d0bfe81641310a0707c66d5965dd42af65f92ceaedd079266c40a79afb3736968e18bd045b578fce79f692663cff69438e0d00fc945dd8545ae"
+  },
+  "CustomDiscs": {
+    "version": "6.0.5",
+    "url": "https://cdn.modrinth.com/data/b7pWaVta/versions/o8XbDQAG/custom-discs-6.0.5.jar",
+    "sha512": "55ffef200190f8f80058302eff37fe6bf1edbe215a3eabaf0dcfaca5b75fbd12f9ae8e495c6786f0fff8bec356f51948d03900b86e030243bdaaaa0554fef111"
   }
 }

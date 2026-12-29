@@ -3,6 +3,7 @@ import json
 import assets
 import addons
 import profiles
+import re
 import http.client
 import os
 import secrets
@@ -68,6 +69,8 @@ def action(d):
         return game.rules.apply(game, d['world'], d['changes'])
     elif op == 'addon':
         addons.configure(store, name, d['enabled'])
+    elif op == 'removeDisc':
+        game.discs.remove(d['id'])
     elif op == 'settings':
         if type(d['skins']) is not bool or d['difficulty'] not in ('peaceful','easy','normal','hard') or any(
                 type(d[k]) != int or not a <= d[k] <= b for k,a,b in
@@ -194,6 +197,51 @@ class Handler(BaseHTTPRequestHandler):
                 except ConnectionError:
                     pass
 
+    def audio(self, key):
+        try:
+            with LOCK:
+                _, path = game.discs.find(key)
+                stream = path.open('rb')
+        except (ValueError, OSError):
+            return self.send({'error': 'Пластинка не найдена'}, 404)
+        with stream:
+            size = os.fstat(stream.fileno()).st_size
+            start, end = 0, size - 1
+            match = re.fullmatch(r'bytes=([0-9]{0,18})-([0-9]{0,18})', self.headers.get('Range', ''))
+            if match:
+                first, last = match.groups()
+                if first:
+                    start = int(first)
+                    if last:
+                        end = min(end, int(last))
+                else:
+                    start = max(0, size - int(last or 0))
+                if start > end:
+                    self.send_response(416)
+                    self.send_header('Content-Range', f'bytes */{size}')
+                    self.end_headers()
+                    return
+            self.send_response(206 if match else 200)
+            if match:
+                self.send_header('Content-Range', f'bytes {start}-{end}/{size}')
+            left = end - start + 1
+            self.send_header('Content-Length', str(left))
+            self.send_header('Content-Type', 'audio/mpeg')
+            self.send_header('Accept-Ranges', 'bytes')
+            self.send_header('Cache-Control', 'private, no-store')
+            self.send_header('X-Content-Type-Options', 'nosniff')
+            self.end_headers()
+            stream.seek(start)
+            try:
+                while self.command != 'HEAD' and left:
+                    data = stream.read(min(left, 128 * 1024))
+                    if not data:
+                        break
+                    self.wfile.write(data)
+                    left -= len(data)
+            except ConnectionError:
+                pass
+
     def do_GET(self):
         if not self.proper_proxy():
             return self.send({}, 403)
@@ -208,6 +256,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.send({'error':'Нужен вход'},401)
         if self.path == '/api/completions':
             return self.send(game.completions())
+        if self.path == '/api/discs':
+            try:
+                return self.send(list(game.discs.tracks().values())[::-1])
+            except (OSError, ValueError):
+                return self.send({'error': 'Не удалось прочитать коллекцию'}, 500)
+        if self.path.startswith('/api/discs/'):
+            return self.audio(self.path.removeprefix('/api/discs/'))
         if self.path.startswith('/api/backups/'):
             return self.download(unquote(self.path.removeprefix('/api/backups/')))
         if self.path == '/api/profiles' or self.path.startswith('/api/skin/'):
@@ -280,17 +335,23 @@ class Handler(BaseHTTPRequestHandler):
             return self.send({}, 403)
         try:
             length = int(self.headers.get('Content-Length',0))
-            if not 0 < length < 512000:
+            upload = not self.server.internal and self.path == '/api/discs'
+            if not upload and not 0 < length < 512000:
                 raise ValueError('Неверный размер')
             if self.server.internal:
                 return self.internal(json.loads(self.rfile.read(length)))
             scheme = 'https://' if self.https else 'http://'
-            if (self.headers.get_content_type() != 'application/json' or
+            if (self.headers.get_content_type() != ('audio/mpeg' if upload else 'application/json') or
                 self.headers.get('Host') not in self.server.allowed_hosts or
                 self.headers.get_all('Origin') != [scheme + self.headers.get('Host', '')]):
                 return self.send({},403)
-            if self.https and self.path != '/api/login' and not self.session():
+            if self.path != '/api/login' and not self.session():
                 return self.send({'error':'Нужен вход'},401)
+            if upload:
+                self.connection.settimeout(30)
+                return self.send(game.discs.upload(self.rfile, length,
+                    unquote(self.headers.get('X-Title', ''), errors='strict'),
+                    unquote(self.headers.get('X-Artist', ''), errors='strict'), self.session))
             d = json.loads(self.rfile.read(length))
             with LOCK:
                 if self.path == '/api/login':
@@ -317,6 +378,9 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(action(d))
             if self.path == '/api/verify':
                 return self.send(game.inspect(d['name']))
+            if self.path == '/api/discs/give':
+                game.discs.give(game, d['id'], d['name'])
+                return self.send({})
             self.send({},404)
         except (ValueError, KeyError, TypeError, AttributeError, OSError, RecursionError) as exc:
             self.send({'error':str(exc)},400)

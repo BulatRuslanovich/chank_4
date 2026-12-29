@@ -6,7 +6,11 @@
 		X-Robots-Tag "noindex, nofollow"
 		Referrer-Policy no-referrer
 	}
-	request_body {
+	request_body /api/discs {
+		max_size 52428800
+	}
+	@other not path /api/discs
+	request_body @other {
 		max_size 512000
 	}
 	encode gzip

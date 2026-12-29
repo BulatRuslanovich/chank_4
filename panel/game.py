@@ -12,6 +12,7 @@ import zipfile
 from pathlib import Path
 
 from atlas import Atlas
+from discs import Discs
 from maintenance import Plan, notice
 from rules import WorldRules
 from rulebook import RULES
@@ -115,6 +116,7 @@ class Game:
         GAME.mkdir(exist_ok=True)
         BACKUPS.mkdir(exist_ok=True)
         self.store = Store(ROOT / 'panel.json')
+        self.discs = Discs(GAME / 'plugins/CustomDiscs', self.store)
         self.cfg = self.store.data
         self.token = secrets.token_hex(32)
         self.proc = None
@@ -246,9 +248,10 @@ class Game:
                 self.atlas.update(tiles, dict(x=data['spawnX'], z=data['spawnZ']))
             except OSError as exc:
                 print('Atlas:', exc)
+            delivery = self.discs.exchange(data.pop('discReceipt', None))
             self.snapshot = data
             members = self.cfg['members']
-            return {'pins': [p for p in self.atlas.pins.values() if p['shared']],
+            return {'disc': delivery, 'pins': [p for p in self.atlas.pins.values() if p['shared']],
                     'colors': {n: color(n, m) for n, m in members.items()},
                     'muted': [n for n in members if members[n]['muted']],
                     'allow': {n: True for n in members if self.store.allowed(n) and not members[n]['pending']}}

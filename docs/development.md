@@ -12,7 +12,8 @@
 | HTTP и управление Paper | [Запросы и сессии](../panel/main.py) · [Жизненный цикл](../panel/game.py) · [Архивы](../panel/worldzip.py) |
 | Обслуживание | [Таймер и предупреждения](../panel/maintenance.py) · [Планирование в панели](../frontend/components/maintenance.tsx) · [Поиск и очистка копий](../frontend/lib/backups.ts) |
 | Доступ | [Игровой прокси](../panel/proxy.py) · [Белый список](../panel/store.py) · [Домашняя сеть](../panel/lan.py) · [Голос](../panel/voice.py) |
-| Плагин Chank 1.4 | [Вход и телеметрия](../plugin/src/main/java/ru/chank/Chank.java) · [Оформление](../plugin/src/main/java/ru/chank/Style.java) · [Статистика](../plugin/src/main/java/ru/chank/Records.java) |
+| Плагин Chank 1.5 | [Вход и телеметрия](../plugin/src/main/java/ru/chank/Chank.java) · [Оформление](../plugin/src/main/java/ru/chank/Style.java) · [Статистика](../plugin/src/main/java/ru/chank/Records.java) |
+| Пластинки | [Коллекция и выдача](../panel/discs.py) · [Интерфейс](../frontend/components/discs.tsx) · [Создание предмета в Paper](../plugin/src/main/java/ru/chank/Chank.java) |
 | Правила мира | [Каталог правил](../panel/rulebook.py) · [Чтение и применение](../panel/rules.py) · [Данные Paper](../plugin/src/main/java/ru/chank/WorldRules.java) |
 | Подсказки | [Каталог Paper](../plugin/src/main/java/ru/chank/CommandCatalog.java) · [Подбор вариантов](../frontend/lib/completion.ts) · [Строка ввода](../frontend/components/command-line.tsx) |
 | Карта | [Сбор рельефа](../plugin/src/main/java/ru/chank/Atlas.java) · [Хранение](../panel/atlas.py) · [Отображение](../frontend/components/map.tsx) |
@@ -28,6 +29,12 @@
 `PANEL_DOMAIN` задаёт допустимый домен и включает отдельный вход `chank-panel:8416` для [Caddy](../deploy/Caddyfile) без публикации порта на хосте. Обработчик проверяет домен и протокол, а для POST ещё и Origin. Cookie `__Host-chank` действует только по HTTPS. Локальные сеансы и счётчики неудачных попыток входа отделены от публичных.
 
 [Проверка доменов](../panel/domains.py) выполняется при запуске. Авторизованный запрос к `/api/session` через HTTPS возвращает поле `gameAddress`. В статической сборке интерфейса нет адресов конкретной установки.
+
+## Пластинки
+
+Загрузка MP3 идёт через авторизованный POST `/api/discs`. Только для этого пути [Caddy](../deploy/Caddyfile) принимает до 50 МиБ. Содержимое проходит проверку границ кадров MPEG Layer III. Имя файла формируется из SHA-256. Панель отдаёт звук по идентификатору с поддержкой диапазонов байтов.
+
+Панель передаёт задание один раз в ответе на heartbeat. Chank проверяет срок и доступ, добавляет предмет в основном потоке и передаёт результат со следующим heartbeat. При обновлении CustomDiscs проверь ключ `customdiscs:customdisc` и первую строку описания предмета в проигрывателе.
 
 ## Данные карты
 
@@ -48,7 +55,7 @@ Chank снимает поверхность уже загруженных чан
 | Веб · Node.js 24 | Next.js 16 с App Router, React 19, TypeScript, TanStack Query, Lucide и локальные шрифты. Выполняются `npm ci`, `npm test` и `npm run build` |
 | Плагин · Java 25 | Maven собирает [Chank](../plugin/pom.xml) для Paper 26.3 |
 | Сервер | При чистой сборке [fetch.py](../fetch.py) выбирает последнюю стабильную сборку Paper для зафиксированной версии игры и совместимый релиз SkinsRestorer. Загрузки проверяются по контрольным суммам |
-| Плагины | [addons.json](../panel/addons.json) фиксирует версии и SHA-512 Simple Voice Chat и GSit. [bundle.py](../bundle.py) проверяет файлы. Начальные настройки копируются только для отсутствующих файлов |
+| Плагины | [addons.json](../panel/addons.json) фиксирует версии и SHA-512 Simple Voice Chat, GSit, CustomDiscs и PacketEvents. [bundle.py](../bundle.py) проверяет файлы. Начальные настройки копируются только для отсутствующих файлов |
 | Проверки Python | На время тестов подключается каталог [tests/](../tests/). В итоговый контейнер он не копируется |
 
 ## Локальные проверки

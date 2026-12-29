@@ -1,8 +1,8 @@
 'use client'
 
-import { AudioLines, Blocks, Box, Copy, ExternalLink, Mic, ShieldCheck, Sofa } from 'lucide-react'
+import { AudioLines, Blocks, Box, Copy, Disc3, ExternalLink, Mic, ShieldCheck, Sofa } from 'lucide-react'
 import { copy, message, settings, type Addon } from '@/lib/api'
-import { Card, usePanel } from './ui'
+import { Card, More, usePanel } from './ui'
 import { Controls } from './terminal'
 
 const fabric = 'https://fabricmc.net/use/installer/'
@@ -16,7 +16,7 @@ const guide = [
   'Без мода тоже можно играть, но голос слышен только с модом.',
 ].join('\n')
 
-function Toggle({ id }: { id: Addon }) {
+function Toggle({ id }: { id: Exclude<Addon, 'packetevents'> }) {
   const { s, run, pending, notify } = usePanel()
   const { enabled, launched } = s.addons[id]
   const title = id === 'voicechat' ? 'Simple Voice Chat' : id
@@ -27,7 +27,11 @@ function Toggle({ id }: { id: Addon }) {
       aria-label={title}
       className="toggle-switch"
       title={(enabled ? 'Отключить ' : 'Включить ') + title + ' при следующем запуске'}
-      disabled={pending || ['stopping', 'starting', 'backup'].includes(s.status)}
+      disabled={
+        pending ||
+        (id === 'CustomDiscs' && !s.addons.voicechat.enabled) ||
+        ['stopping', 'starting', 'backup'].includes(s.status)
+      }
       onClick={() =>
         run(
           { op: 'addon', name: id, enabled: !enabled },
@@ -57,7 +61,8 @@ function PluginState({ id }: { id: Addon }) {
           : 'Отключён'
   return (
     <small className="addon-state">
-      {id === 'voicechat' ? 'Simple Voice Chat' : id} {active || version}
+      {id === 'voicechat' ? 'Simple Voice Chat' : id === 'packetevents' ? 'PacketEvents' : id}{' '}
+      {active || version}
       <span className={change ? 'queued' : failed ? 'failed' : enabled ? 'enabled' : ''}>{label}</span>
     </small>
   )
@@ -139,6 +144,24 @@ export function Plugins() {
         <Controls />
       </div>
       <Voice />
+      <section className="card addon">
+        <div className="row">
+          <span className="addon-icon">
+            <Disc3 />
+          </span>
+          <div className="grow">
+            <h2>Пластинки</h2>
+            <PluginState id="CustomDiscs" />
+            <PluginState id="packetevents" />
+          </div>
+          <Toggle id="CustomDiscs" />
+        </div>
+        <p>
+          Для музыки нужен Simple Voice Chat. При его отключении пластинки тоже отключатся. PacketEvents
+          включается вместе с CustomDiscs.
+        </p>
+        <More href="/discs/">Перейти к коллекции</More>
+      </section>
       <section className="card addon GSit">
         <div className="row">
           <span className="addon-icon">
@@ -162,7 +185,7 @@ export function Plugins() {
         <div className="line">
           <ShieldCheck />
           <div className="grow">
-            <strong>Chank 4 · {s.enabledPlugins?.Chank || '1.4'}</strong>
+            <strong>Chank 4 · {s.enabledPlugins?.Chank || '1.5'}</strong>
             <p>Вход по приглашению, навигация /atlas и статистика игроков</p>
           </div>
           <span className="tag">Обязательный</span>

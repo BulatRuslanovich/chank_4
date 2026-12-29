@@ -22,9 +22,12 @@ def build():
         with ZipFile(jar) as z:
             if not {'plugin.yml', 'paper-plugin.yml'}.intersection(z.namelist()):
                 raise ValueError('Missing Paper plugin descriptor for ' + name)
-            if name == 'GSit':
+            if name in ('GSit', 'CustomDiscs'):
                 config = z.read('config.yml').decode().replace('\r\n', '\n')
                 defaults = {
+                    'default-lang: en': 'default-lang: ru',
+                    'update-checker:\n  enabled: true': 'update-checker:\n  enabled: false',
+                } if name == 'CustomDiscs' else {
                     'lang: en_us': 'lang: ru_ru',
                     'check-for-update: true': 'check-for-update: false',
                     'allow-sit: true': 'allow-sit: false',
@@ -33,7 +36,7 @@ def build():
                 }
                 for old, new in defaults.items():
                     if config.count(old) != 1:
-                        raise ValueError(f'Check GSit setting {old}')
+                        raise ValueError(f'Check {name} setting {old}')
                     config = config.replace(old, new)
                 (BUNDLE / name).mkdir()
                 (BUNDLE / name / 'config.yml').write_text(config)

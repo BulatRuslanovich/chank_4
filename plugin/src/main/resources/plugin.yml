@@ -1,5 +1,5 @@
 name: Chank
-version: '1.4'
+version: '1.5'
 main: ru.chank.Chank
 api-version: '26.3'
 description: Chank 4 private access and telemetry

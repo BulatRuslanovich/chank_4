@@ -92,8 +92,93 @@ class PanelTests(unittest.TestCase):
         self.assertFalse(saved['addons']['voicechat']['enabled'])
         self.assertIsNone(saved['addons']['voicechat']['launched'])
         self.assertTrue(saved['addons']['GSit']['enabled'])
+        for addon in ('CustomDiscs', 'packetevents'):
+            self.assertFalse(saved['addons'][addon]['enabled'])
+            self.assertEqual(self.request('action', change | dict(name=addon, enabled=True))[0], 400)
         self.assertEqual(saved['status'], 'sleep')
         self.assertEqual(game.Game().cfg['addons'], {'voicechat': False})
+        self.assertEqual(self.request('action', change | dict(enabled=True))[0], 200)
+        self.assertTrue(self.request('state')[1]['addons']['packetevents']['enabled'])
+        self.assertEqual(self.request('action', change | dict(name='CustomDiscs'))[0], 200)
+        self.assertFalse(self.request('state')[1]['addons']['packetevents']['enabled'])
+
+    def music(self, body=None, route='discs', method='GET', **extra):
+        headers = {'Origin': 'http://' + self.host, 'Cookie': 'chank=test',
+                   'Content-Type': 'audio/mpeg', 'X-Title': '%D0%9C%D0%B8%D1%80', 'X-Artist': 'Chank'}
+        conn = HTTPConnection(self.host, timeout=3)
+        try:
+            conn.request('POST' if body is not None else method, '/api/' + route, body, headers | extra)
+            response = conn.getresponse()
+            return response.status, response.headers, response.read()
+        finally:
+            conn.close()
+
+    # Synthetic MPEG-1 Layer III frames at 128 and 160 kbit/s, no recorded audio.
+    sample = b'ID3\x04' + bytes(6) + (b'\xff\xfb\x90\x00' + bytes(413) +
+                                        b'\xff\xfb\xa0\x00' + bytes(518)) * 600
+
+    def test_disc_library_and_private_range_playback_while_asleep(self):
+        self.assertEqual(self.request('discs', authenticated=False)[0], 401)
+        self.assertEqual(self.music(b'bad', Cookie='')[0], 401)
+        self.assertEqual(self.music(b'bad', Origin='https://elsewhere')[0], 403)
+        self.assertEqual(self.music(b'bad', **{'Content-Type': 'text/plain'})[0], 403)
+        for data in (b'bad', b'ID3', self.sample[:400], self.sample[:-6]):
+            self.assertEqual(self.music(data)[0], 400)
+        for title in ('', 'a%0Ab', 'a'*65):
+            self.assertEqual(self.music(b'bad', **{'X-Title': title})[0], 400)
+        self.assertEqual(self.request('discs'), (200, []))
+        status, _, raw = self.music(self.sample)
+        self.assertEqual(status, 200)
+        track = json.loads(raw)
+        self.assertEqual((track['title'], track['artist'], track['seconds']), ('Мир', 'Chank', 31))
+        self.assertEqual(self.request('discs'), (200, [track]))
+        self.assertEqual(self.music(self.sample)[0], 400)
+        route = 'discs/' + track['id']
+        self.assertEqual(self.music(route=route, Cookie='')[0], 401)
+        self.assertEqual(self.music(route='discs/../../panel.json')[0], 404)
+        status, headers, raw = self.music(route=route, Range='bytes=5-14')
+        self.assertEqual((status, raw), (206, self.sample[5:15]))
+        self.assertEqual(headers['Content-Range'], f'bytes 5-14/{len(self.sample)}')
+        self.assertEqual(headers['Content-Type'], 'audio/mpeg')
+        self.assertEqual(self.music(route=route, Range='bytes=-8')[2], self.sample[-8:])
+        self.assertEqual(self.music(route=route, Range='bytes=999999-')[0], 416)
+        self.assertEqual(self.music(route=route, method='HEAD')[2], b'')
+        self.assertEqual(self.music(route=route)[2], self.sample)
+        self.assertEqual(self.request('discs/give', dict(id=track['id'], name='Alice'))[0], 400)
+        self.assertEqual(self.request('state')[1]['status'], 'sleep')
+        self.assertEqual(self.request('action', dict(op='removeDisc', id='../panel.json'))[0], 400)
+        self.assertEqual(self.request('action', dict(op='removeDisc', id=track['id']))[0], 200)
+        self.assertEqual(self.request('discs'), (200, []))
+        self.assertEqual(self.music(route=route)[0], 404)
+
+    def test_disc_delivery_waits_for_matching_paper_receipt_without_resending(self):
+        from concurrent.futures import ThreadPoolExecutor
+        server = main.game
+        server.cfg['members']['Alice'] = dict(banned=False, pending=False, muted=False)
+        server.proc = object()
+        body = dict(id=json.loads(self.music(self.sample)[2])['id'], name='Alice')
+
+        def heartbeat(**extra):
+            return server.heartbeat_data(dict(tiles={}, players=[dict(name='Alice')], spawnX=0, spawnZ=0,
+                enabledPlugins=dict(voicechat='1', CustomDiscs='1', packetevents='1'), **extra))['disc']
+
+        self.assertIsNone(heartbeat())
+        self.assertEqual(self.request('discs/give', body | dict(name='@a'))[0], 400)
+        with ThreadPoolExecutor() as pool:
+            for result, expected in [('Нет места', 400), ('ok', 200)]:
+                delivery = pool.submit(self.request, 'discs/give', body)
+                for _ in range(100):
+                    if server.discs.pending:
+                        break
+                    time.sleep(.01)
+                job = heartbeat()
+                self.assertEqual(job['label'], 'Chank — Мир')
+                self.assertEqual(job['file'], body['id'] + '.mp3')
+                self.assertIsNone(heartbeat(discReceipt=dict(id='old', result='ok')))
+                self.assertFalse(delivery.done())
+                self.assertIsNone(heartbeat(discReceipt=dict(id=job['id'], result=result)))
+                self.assertEqual(delivery.result()[0], expected)
+                self.assertNotIn('discReceipt', server.snapshot)
 
     def test_world_rules_require_login_and_never_wake_paper(self):
         self.assertEqual(self.request('rules', authenticated=False)[0], 401)
