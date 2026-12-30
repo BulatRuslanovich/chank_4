@@ -21,7 +21,7 @@ import { Shell } from '@/components/shell'
 
 export const metadata: Metadata = {
   title: { default: 'Chank 4 · Обзор', template: '%s · Chank 4' },
-  icons: { icon: '/logo.svg' },
+  icons: { icon: { url: '/logo.svg?v=c4', type: 'image/svg+xml', sizes: 'any' } },
   robots: { index: false, follow: false },
 }
 export default function Layout({ children }: { children: ReactNode }) {

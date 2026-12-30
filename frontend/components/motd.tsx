@@ -301,7 +301,7 @@ export function MotdEditor() {
               </button>
             </div>
             <div className="mc-preview" role="img" aria-label={first.text + '. ' + second.text}>
-              <img src="/server-icon.png" width={58} height={58} alt="" />
+              <img src="/server-icon.png" width={64} height={64} alt="" />
               <div className="grow">
                 <div className="mc-title">
                   <strong>Minecraft Server</strong>

@@ -294,7 +294,7 @@
     top: 19px;
   }
   .login .brand img {
-    width: 28px;
+    width: 32px;
   }
   .login-inner {
     width: min(calc(100% - 44px), 390px);

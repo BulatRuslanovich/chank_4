@@ -77,7 +77,7 @@ const shortcuts = ['home', 'players', 'map', 'console'] as const
 function Brand() {
   return (
     <div className="brand">
-      <img src="/logo.svg" width="38" height="41" alt="" />
+      <img src="/logo.svg" width="32" height="32" alt="" />
       Chank 4
     </div>
   )

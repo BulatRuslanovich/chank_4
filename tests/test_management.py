@@ -9,6 +9,7 @@ from unittest.mock import Mock, patch
 
 import configuration
 import generation
+from links import make_link
 import motd
 import proxy
 import store
@@ -251,7 +252,29 @@ class MotdTests(Sandbox):
         text = (directory/'main.conf').read_text(encoding='utf8')
         config = json.loads(text.splitlines()[1].removeprefix('motds='))
         self.assertIn(r'\<red>"Добро"\\пожаловать', config[0]['line2'])
-        self.assertTrue((directory/'icons/chank4.png').is_file())
+        icon = directory / 'icons' / (config[0]['icon'] + '.png')
+        self.assertEqual(icon.read_bytes(), motd.ICON_PATH.read_bytes())
+
+    def test_only_the_panel_icon_is_synced(self):
+        icons = self.root / 'MiniMOTD/icons'
+        icons.mkdir(parents=True)
+        custom = icons / 'custom.png'
+        custom.write_bytes(b'local image')
+        icon = icons / 'chank4-panel.png'
+        icon.write_bytes(b'previous image')
+        motd.install(self.root, motd.DEFAULT)
+        self.assertEqual(icon.read_bytes(), motd.ICON_PATH.read_bytes())
+        self.assertEqual(custom.read_bytes(), b'local image')
+
+    def test_icon_link_is_not_followed(self):
+        icon = self.root / 'MiniMOTD/icons/chank4-panel.png'
+        icon.parent.mkdir(parents=True)
+        target = self.root / 'custom.png'
+        target.write_bytes(b'local image')
+        make_link(self, icon, target)
+        with self.assertRaisesRegex(ValueError, 'ссылка'):
+            motd.install(self.root, motd.DEFAULT)
+        self.assertEqual(target.read_bytes(), b'local image')
 
     def test_invalid_lines(self):
         for bad in [dict(text='§c'), dict(text='one\ntwo'), dict(text=''), dict(text='a'*37),

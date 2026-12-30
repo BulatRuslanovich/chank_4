@@ -263,8 +263,8 @@ progress::-moz-progress-bar {
   text-shadow: 1px 2px #000b;
 }
 .mc-preview img {
-  width: 58px;
-  height: 58px;
+  flex: none;
+  height: auto;
   image-rendering: pixelated;
 }
 .mc-title {
@@ -409,8 +409,7 @@ progress::-moz-progress-bar {
     padding: 13px 10px;
   }
   .mc-preview img {
-    width: 45px;
-    height: 45px;
+    width: 48px;
   }
   .mc-title {
     font-size: 11px;

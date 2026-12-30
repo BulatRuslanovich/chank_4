@@ -89,15 +89,14 @@ def install(plugins, config):
     directory = icons.parent
     file = directory / 'main.conf'
     original = directory / 'main.conf.before-chank'
-    if file.is_symlink() or original.is_symlink():
+    icon = icons / 'chank4-panel.png'
+    if file.is_symlink() or original.is_symlink() or icon.is_symlink():
         raise ValueError('Недопустимая ссылка в конфигурации MiniMOTD')
     if file.exists() and not original.exists() and not file.read_text(encoding='utf8').startswith('# Chank 4'):
         addons.copy(file, original)
-    icon = icons / 'chank4.png'
-    if not icon.exists():
-        addons.copy(ICON_PATH, icon)
+    addons.copy(ICON_PATH, icon)
     first, second = styled_lines(config, 'online')
-    motds = [dict(line1=mini_message(first), line2=mini_message(second), icon='chank4')]
+    motds = [dict(line1=mini_message(first), line2=mini_message(second), icon=icon.stem)]
     # HOCON supports JSON values. Keep player counts truthful on direct pings.
     write(file, '# Chank 4 • managed by the panel\nmotds=' + json.dumps(motds, ensure_ascii=False)
           + '\nmotd-enabled=true\nicon-enabled=true\nplayer-count-settings { max-players-enabled=false }\n')

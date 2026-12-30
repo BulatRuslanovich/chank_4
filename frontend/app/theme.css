@@ -452,8 +452,8 @@ aside .brand {
   padding-left: 9px;
 }
 .brand img {
-  width: 33px;
-  height: 36px;
+  height: auto;
+  flex: none;
 }
 aside .quick {
   margin-bottom: 12px;
@@ -1153,6 +1153,9 @@ dialog p {
 .login .brand {
   top: 38px;
   font-size: 24px;
+}
+.login .brand img {
+  width: 40px;
 }
 .login-inner {
   grid-column: 1;
