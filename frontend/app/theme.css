@@ -1,6 +1,6 @@
 :root {
-  --nav: 244px;
-  --gap: 18px;
+  --nav: 237px;
+  --gap: 20px;
   --pad: clamp(24px, 2.55vw, 52px);
 }
 * {
@@ -10,14 +10,14 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--ink);
-  font: 450 14.5px/1.5 var(--sans);
-  letter-spacing: -0.006em;
+  font: 440 15px/1.55 var(--sans);
+  letter-spacing: normal;
   -webkit-font-smoothing: antialiased;
   font-variant-numeric: tabular-nums;
 }
 ::selection {
   background: color-mix(in srgb, var(--accent) 35%, var(--bg));
-  color: white;
+  color: var(--ink);
 }
 * {
   scrollbar-color: var(--edge) transparent;
@@ -30,14 +30,14 @@ p {
   margin: 0;
 }
 h1 {
-  font-size: 27px;
-  letter-spacing: -0.033em;
+  font-size: 28px;
+  letter-spacing: -0.028em;
   font-weight: 590;
 }
 h2 {
-  font-size: 18px;
-  font-weight: 620;
-  letter-spacing: -0.028em;
+  font-size: 19px;
+  font-weight: 590;
+  letter-spacing: -0.02em;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -47,7 +47,7 @@ h2 svg {
 }
 p {
   color: var(--muted);
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 430;
   line-height: 1.55;
 }
@@ -75,7 +75,7 @@ select {
   font: inherit;
   color: inherit;
   border: 1px solid var(--edge);
-  border-radius: 9px;
+  border-radius: 7px;
 }
 button,
 .more,
@@ -108,7 +108,7 @@ header {
 }
 button {
   background: var(--lighter);
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 590;
   white-space: nowrap;
   justify-content: center;
@@ -194,8 +194,8 @@ button svg,
 }
 .ghost:hover,
 .quiet:hover {
-  background: #ffffff09;
-  color: white;
+  background: var(--hover);
+  color: var(--ink);
   border-color: transparent;
 }
 input,
@@ -229,6 +229,42 @@ label {
   font-size: 13px;
   color: var(--subtle);
   flex: 1;
+}
+.file-picker {
+  position: relative;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 13px;
+  color: var(--accent);
+  background: var(--field);
+  border: 1px dashed var(--edge);
+  border-radius: 9px;
+}
+.file-picker span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.file-picker:hover,
+.file-picker:focus-within {
+  background: var(--selected);
+  border-color: var(--focus);
+}
+.file-picker:focus-within {
+  box-shadow: 0 0 0 3px var(--halo);
+}
+.file-picker input {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.file-picker:has(:disabled) {
+  opacity: 0.6;
 }
 .wrap {
   flex-wrap: wrap;
@@ -280,13 +316,12 @@ textarea,
 dialog {
   border: 1px solid var(--border);
   background: var(--panel);
-  border-radius: 14px;
+  border-radius: 11px;
   overflow: hidden;
 }
 .card {
   min-width: 0;
-  padding: 21px 23px;
-  box-shadow: 0 2px 6px #0000000c;
+  padding: 22px 24px;
 }
 .card-title,
 .bar,
@@ -335,7 +370,7 @@ header {
   color: var(--dim);
   background: var(--field);
   border: 1px solid var(--border);
-  border-radius: 9px;
+  border-radius: 7px;
 }
 .find input,
 .command input,
@@ -350,7 +385,7 @@ header {
 }
 .segment {
   background: var(--bg);
-  border-radius: 9px;
+  border-radius: 7px;
   padding: 3px;
   gap: 0;
 }
@@ -363,7 +398,7 @@ header {
   color: var(--muted);
 }
 .segment button[aria-pressed='true'] {
-  color: white;
+  color: var(--ink);
   background: var(--hover);
   border-radius: 7px;
 }
@@ -376,6 +411,26 @@ header {
   padding: 8px 12px;
   font-size: 13px;
 }
+.skip {
+  position: fixed;
+  top: -100px;
+  left: 16px;
+  background: var(--panel);
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  padding: 10px 14px;
+  z-index: 20;
+}
+.skip:not(:focus) {
+  clip-path: inset(50%);
+  pointer-events: none;
+}
+.skip:focus {
+  top: 16px;
+}
+.workspace:focus {
+  outline: none;
+}
 aside {
   position: fixed;
   inset: 0 auto 0 0;
@@ -384,53 +439,62 @@ aside {
   flex-direction: column;
   background: var(--side);
   border-right: 1px solid var(--border);
-  padding: 0 15px;
-  overflow: auto;
+  padding: 0 14px;
   z-index: 5;
 }
 .brand {
-  font-size: 23px;
-  letter-spacing: -0.035em;
-  font-weight: 710;
-  gap: 12px;
-  line-height: 1;
+  font: 610 21px/1.1 var(--display);
+  letter-spacing: -0.022em;
+  gap: 11px;
 }
 aside .brand {
-  height: 86px;
-  padding-left: 13px;
+  height: 75px;
+  padding-left: 9px;
 }
 .brand img {
-  width: 32px;
+  width: 33px;
   height: 36px;
+}
+aside .quick {
+  margin-bottom: 12px;
+  justify-content: flex-start;
+  min-height: 36px;
+}
+aside .quick kbd {
+  margin-left: auto;
 }
 nav {
   flex: 1;
-  padding-top: 1px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 2px;
 }
 nav h3 {
-  margin: 26px 14px 9px;
-  text-transform: uppercase;
-  letter-spacing: 1.4px;
-  font-size: 11px;
+  margin: 15px 11px 5px;
+  font-size: 13px;
   color: var(--dim);
-  font-weight: 620;
-}
-nav > div:first-child h3 {
-  margin-top: 13px;
+  font-weight: 500;
 }
 nav a,
 .results a {
-  border: 1px solid transparent;
-  border-radius: 9px;
+  border-radius: 7px;
   color: var(--subtle);
   font-size: 14.5px;
   font-weight: 470;
-  gap: 13px;
-  padding: 10px 13px;
-  margin-bottom: 3px;
+  gap: 11px;
+  padding: 8px 11px;
+  margin-bottom: 2px;
   transition:
     background 0.16s,
     color 0.16s;
+}
+nav a small {
+  margin-left: auto;
+  color: inherit;
+}
+nav a:focus-visible {
+  outline-offset: -2px;
 }
 nav a:not(:hover, [aria-current]) svg {
   color: var(--dim);
@@ -441,30 +505,24 @@ nav a svg {
 }
 nav a:hover,
 .results a:hover {
-  background: #ffffff08;
-  color: #fff;
+  background: var(--lighter);
+  color: var(--ink);
 }
 nav a[aria-current],
 .results a.chosen {
   color: var(--accent);
   background: var(--selected);
-  border-color: var(--selected-edge);
-  font-weight: 580;
+  font-weight: 600;
 }
-nav a[aria-current]::after {
-  content: '';
-  margin-left: auto;
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--accent);
+nav a[aria-current] svg {
+  stroke-width: 2.2;
 }
 .profile {
-  margin-top: 22px;
+  margin-top: 10px;
   border-top: 1px solid var(--border);
-  padding: 20px 2px;
+  padding: 13px 4px;
   font-size: 13px;
-  font-weight: 580;
+  font-weight: 570;
   line-height: 1.5;
 }
 .profile small {
@@ -474,25 +532,32 @@ nav a[aria-current]::after {
 }
 .profile button {
   margin-left: auto;
-  width: 28px;
+  width: 32px;
 }
 .portrait,
 .metric-name span {
   display: grid;
   place-items: center;
   flex: none;
-  border-radius: 10px;
-  width: 35px;
-  height: 35px;
+  width: 34px;
+  height: 34px;
 }
 .portrait {
   background: var(--selected);
   color: var(--accent);
-  border: 1px solid var(--selected-edge);
+  border-radius: 50%;
 }
 .portrait svg {
-  width: 20px;
-  height: 20px;
+  width: 19px;
+  height: 19px;
+}
+.dock {
+  display: none;
+}
+@media (min-width: 1080px) {
+  header .quick {
+    display: none;
+  }
 }
 .app {
   margin-left: var(--nav);
@@ -543,6 +608,7 @@ kbd {
 .hero {
   isolation: isolate;
   position: relative;
+  color: white;
   background:
     linear-gradient(
       90deg,
@@ -614,9 +680,10 @@ kbd {
 }
 .hero h2 {
   margin: 12px 0 6px;
-  font-size: 48px;
-  font-weight: 690;
-  letter-spacing: -0.046em;
+  font: 580 clamp(30px, 3.1vw, 50px)/1.16 var(--display);
+  max-width: min(100%, 22ch);
+  overflow-wrap: anywhere;
+  letter-spacing: -0.014em;
   line-height: 1.15;
 }
 .metadata {
@@ -664,7 +731,7 @@ kbd {
   border: 1px solid #ffffff24;
   background: #12131dc9;
   backdrop-filter: blur(12px);
-  border-radius: 9px;
+  border-radius: 7px;
   font: 550 13px var(--sans);
 }
 .weather svg {
@@ -672,9 +739,17 @@ kbd {
 }
 .stats {
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 16px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  overflow: hidden;
+  gap: 0;
+}
+.metric + .metric {
+  border-left: 1px solid var(--border);
 }
 .metric {
+  min-width: 0;
   --inset: 19px;
   position: relative;
   padding: 16px var(--inset) 0;
@@ -863,6 +938,11 @@ kbd {
   color: var(--dim);
   margin-bottom: 8px;
 }
+.event-pages {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+}
 .event {
   font-size: 13px;
   color: var(--subtle);
@@ -893,6 +973,9 @@ kbd {
   grid-template-columns: 270px minmax(0, 1fr);
   gap: 20px;
 }
+.mobile-files {
+  display: none;
+}
 .file-list button {
   white-space: normal;
   word-break: break-word;
@@ -901,6 +984,24 @@ kbd {
   border: none;
   width: 100%;
   justify-content: flex-start;
+}
+.file-list button span {
+  min-width: 0;
+  line-height: 1.4;
+}
+.file-list button small {
+  display: block;
+  color: var(--muted);
+  font-weight: 450;
+  margin-top: 2px;
+}
+.files strong {
+  overflow-wrap: anywhere;
+}
+.files textarea {
+  line-height: 1.65;
+  white-space: pre;
+  overflow: auto;
 }
 .file-list button:hover,
 .file-list button[aria-pressed='true'] {
@@ -939,6 +1040,7 @@ dialog::backdrop {
 dialog p {
   font-size: 14px;
   color: var(--subtle);
+  overflow-wrap: anywhere;
 }
 .code {
   font-size: 18px;
@@ -964,7 +1066,7 @@ dialog p {
   color: var(--muted);
   padding: 10px;
   font-size: 12px;
-  border-radius: 9px;
+  border-radius: 7px;
 }
 .facts strong {
   display: block;
@@ -997,6 +1099,8 @@ dialog p {
   position: fixed;
   right: 25px;
   bottom: 25px;
+  max-width: min(440px, calc(100vw - 32px));
+  overflow-wrap: anywhere;
   box-shadow: 0 6px 40px #060e18a3;
   z-index: 9;
 }
@@ -1010,6 +1114,7 @@ dialog p {
   background: #392729;
   border-color: #7e4442;
   color: #ffb5a0;
+  overflow-wrap: anywhere;
 }
 .loader {
   min-height: 100vh;
@@ -1025,41 +1130,50 @@ dialog p {
 }
 .login {
   position: relative;
-  min-height: 100vh;
-  display: flex;
-  justify-content: center;
-  flex-direction: column;
-  padding: 112px 0 100px clamp(56px, 8vw, 180px);
-  background:
-    linear-gradient(
-      90deg,
-      var(--bg) 2%,
-      color-mix(in srgb, var(--bg) 97%, transparent) 20%,
-      color-mix(in srgb, var(--bg) 79%, transparent) 32%,
-      transparent 63%
-    ),
-    linear-gradient(0deg, #07071466, transparent 50%),
-    var(--cover) 70% center / cover,
-    var(--bg);
+  min-height: 100svh;
+  display: grid;
+  grid-template-columns: minmax(335px, 42%) 1fr;
+  align-items: center;
+  justify-items: center;
+  background: var(--panel);
+}
+.login::before {
+  content: '';
+  grid-column: 2;
+  grid-row: 1;
+  width: 100%;
+  height: 100%;
+  background: var(--cover) 77% center / cover;
+}
+.login .brand,
+.login-foot {
+  position: absolute;
+  left: clamp(35px, 5vw, 155px);
 }
 .login .brand {
-  position: absolute;
   top: 38px;
-  font-size: 27px;
+  font-size: 24px;
 }
 .login-inner {
-  width: min(375px, 40vw);
+  grid-column: 1;
+  grid-row: 1;
+  margin: 130px 0;
+  width: min(73%, 400px);
 }
 .login h1 {
-  font-size: clamp(32px, 3.2vw, 46px);
-  letter-spacing: -0.048em;
-  font-weight: 650;
-  margin-bottom: 28px;
-  line-height: 1.15;
+  font: 560 clamp(26px, 2.2vw, 38px)/1.2 var(--display);
+  letter-spacing: -0.022em;
+}
+.login-inner > p {
+  font-size: 16px;
+  margin: 9px 0 32px;
+}
+.password-field {
+  display: grid;
+  gap: 9px;
 }
 .login label {
   font-size: 14px;
-  gap: 10px;
 }
 .pass {
   background: color-mix(in srgb, var(--panel) 90%, transparent);
@@ -1132,10 +1246,10 @@ dialog p {
 }
 @media (max-height: 820px) {
   nav h3 {
-    margin-block: 14px 7px;
+    margin-block: 9px 4px;
   }
   nav a {
-    padding-block: 8px;
+    padding-block: 5px;
   }
   aside .brand,
   header {
@@ -1163,7 +1277,6 @@ dialog p {
 @media (prefers-reduced-motion: no-preference) {
   dialog[open],
   .toast,
-  .workspace > section,
   .login-inner {
     animation: enter 0.2s ease-out;
   }
@@ -1178,6 +1291,9 @@ dialog p {
 aside .brand,
 .hero h2 {
   word-spacing: 1px;
+}
+.hero h2 {
+  overflow-wrap: anywhere;
 }
 .metric {
   min-height: 130px;

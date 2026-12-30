@@ -5,7 +5,7 @@ import { flushSync } from 'react-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Disc3, Gift, Music2, Pause, Play, Trash2, Upload } from 'lucide-react'
 import { api, ApiError, duration, message, number } from '@/lib/api'
-import { Card, Form, Modal, More, usePanel } from './ui'
+import { Card, FilePicker, Form, Modal, More, usePanel } from './ui'
 import { GiveItem, useRecipients } from './give-item'
 import { Caimack } from './caimack'
 
@@ -55,17 +55,7 @@ function UploadDisc({ close }: { close: () => void }) {
   return (
     <Modal title="Новая пластинка" close={() => !busy && close()}>
       <Form label={busy ? 'Загрузка…' : 'Добавить'} submit={submit} close={close}>
-        <label>
-          Файл MP3 до 50 МБ
-          <input
-            type="file"
-            name="file"
-            accept=".mp3,audio/mpeg"
-            required
-            disabled={busy}
-            onChange={(e) => select(e.target.files?.[0])}
-          />
-        </label>
+        <FilePicker label="Файл MP3 до 50 МБ" accept=".mp3,audio/mpeg" disabled={busy} onSelect={select} />
         <label>
           Название
           <input
@@ -125,7 +115,7 @@ export function Discs() {
     // Commit the new source before play() while the click still grants playback.
     flushSync(() => setSelected(track.id))
     player.play().catch((e) => {
-      if (e.name !== 'AbortError') notify('Не удалось воспроизвести MP3')
+      if (e.name !== 'AbortError') notify('Не удалось воспроизвести MP3', 'error')
     })
   }
   return (

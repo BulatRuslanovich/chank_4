@@ -130,7 +130,7 @@
 }
 .sky-options button:hover:not(:disabled) {
   background: var(--hover);
-  color: white;
+  color: var(--ink);
 }
 @container (max-width:425px) {
   .sky-art {
@@ -283,7 +283,7 @@
 .rule-description small {
   display: block;
   margin-top: 3px;
-  color: #efc888;
+  color: var(--notice);
 }
 .rule-description .before {
   color: var(--accent);
@@ -293,7 +293,7 @@
   width: 16px;
 }
 .star[aria-pressed='true'] svg {
-  color: #f6cb74;
+  color: var(--notice);
   fill: currentColor;
 }
 .rule-actions {

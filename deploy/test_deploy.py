@@ -14,13 +14,28 @@ class DeploymentTests(unittest.TestCase):
         raw = subprocess.check_output(
             ['docker', 'compose', '--env-file', '.env.example', 'config', '--format', 'json'],
             cwd=Path(__file__).resolve().parents[1],
-            env={'PATH': os.environ['PATH'], 'HOME': os.environ['HOME'], **settings})
+            env={**{k: v for k, v in os.environ.items()
+                    if not k.startswith(('COMPOSE_', 'CHANK_', 'LAN_', 'CAIMACK_'))
+                    and k not in ('PANEL_DOMAIN', 'GAME_DOMAIN', 'GAME_BIND')},
+                 'COMPOSE_PATH_SEPARATOR': ':', **settings})
         return json.loads(raw)
 
     def test_new_install_is_local(self):
         server = self.config()['services']['server']
         self.assertNotIn('PANEL_DOMAIN', server['environment'])
         self.assertEqual({p['host_ip'] for p in server['ports']}, {'127.0.0.1'})
+
+    def test_lab_never_inherits_production_volumes_ports_or_eula(self):
+        config = self.config(COMPOSE_FILE='compose.test.yaml', EULA='true')
+        self.assertEqual(config['name'], 'chank4-lab')
+        server = config['services']['server']
+        self.assertEqual(server['environment']['EULA'], 'false')
+        self.assertEqual({p['host_ip'] for p in server['ports']}, {'127.0.0.1'})
+        self.assertEqual({str(p['published']) for p in server['ports']}, {'28414','35565','34454'})
+        self.assertTrue(server['read_only'])
+        self.assertEqual(len(server['volumes']), 1)
+        mount, = server['volumes']
+        self.assertEqual((mount['target'], mount['type'], mount['source']), ('/state','volume','sandbox'))
 
     def test_caimack_mount_is_optional_and_read_only(self):
         volumes = self.config()['services']['server']['volumes']

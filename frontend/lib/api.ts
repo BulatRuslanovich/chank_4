@@ -1,4 +1,5 @@
 import type { Changes, Dimension } from './rules'
+import type { Area, Generation, Motd, PaperStatus, Release } from './management'
 export type Member = {
   name: string
   banned: boolean
@@ -40,6 +41,7 @@ export const statuses = {
   backup: 'Работа с копией',
   error: 'Ошибка запуска',
   stale: 'Нет ответа',
+  switching: 'Смена версии',
 }
 export type Point = { x: number; z: number }
 export type Pin = Point & {
@@ -56,11 +58,12 @@ export type Atlas = {
   pins: Pin[]
   error: string
 }
-export type Addon = 'voicechat' | 'GSit' | 'CustomDiscs' | 'packetevents'
+export type Addon = 'voicechat' | 'GSit' | 'CustomDiscs' | 'packetevents' | 'Chunky' | 'MiniMOTD'
 export type Operation = 'restart' | 'backup' | 'off'
 export type Plan = { id: string; action: Operation; delay: number; remaining: number | null }
 export type Server = Settings & {
   gameAddress?: string
+  gamePort?: number
   addons: Record<Addon, { version: string; enabled: boolean; launched: boolean | null }>
   enabledPlugins?: Record<string, string>
   rulesRevision: string
@@ -72,8 +75,13 @@ export type Server = Settings & {
   players?: Player[]
   uptime: number
   idle: number
-  versions: { Paper: string; Minecraft: string; SkinsRestorer: string }
+  versions: { Paper: string; Minecraft: string; SkinsRestorer: string; Chank: string }
+  generation: Generation
+  paper: PaperStatus
+  runtime?: { minecraft: string; build: number; java: number }
+  motd: Motd
   tps?: number
+  mspt?: number
   time?: number
   weather?: string
   spawnX?: number
@@ -90,6 +98,12 @@ export type Server = Settings & {
   connecting: number
 }
 export type Action =
+  | { op: 'motd'; config: Motd; previous: Motd }
+  | ({ op: 'generation'; command: 'start' } & Area)
+  | { op: 'generation'; command: 'pause' | 'resume' | 'cancel'; task: string }
+  | { op: 'paper'; command: 'refresh' }
+  | ({ op: 'paper'; command: 'download' } & Release)
+  | ({ op: 'paper'; command: 'switch'; source: 'current' | 'fresh' | 'archive'; archive?: string } & Release)
   | { op: 'rules'; world: Dimension; changes: Changes }
   | { op: 'addon'; name: Exclude<Addon, 'packetevents'>; enabled: boolean }
   | { op: 'removeDisc' | 'removePainting'; id: string }
@@ -104,7 +118,7 @@ export type Action =
       name: string
       reason?: string
     }
-  | { op: 'write'; name: string; text: string }
+  | { op: 'write'; name: string; text: string; revision: string }
   | { op: 'color'; name: string; color: string }
   | { op: 'password'; password: string }
   | { op: 'command'; text: string }
@@ -136,7 +150,9 @@ export async function api<T>(url: string, body?: object, signal?: AbortSignal): 
         }
       : {}),
   })
-  const data = await res.json()
+  const data = await res.json().catch(() => {
+    throw new ApiError('Сервер не вернул данные панели. Проверь подключение.', res.status)
+  })
   if (!res.ok) throw new ApiError(data.error || 'Запрос отклонён', res.status)
   return data
 }

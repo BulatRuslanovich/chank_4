@@ -9,6 +9,7 @@ import zlib
 
 import atlas
 import game
+from paper_fixtures import distribution, level
 
 
 class AtlasTests(unittest.TestCase):
@@ -86,8 +87,9 @@ class AtlasTests(unittest.TestCase):
         self.assertEqual(a.pins, atlas.Atlas(self.world).pins)
 
     def test_restoring_replaces_pins_and_surface(self):
-        (self.world/'level.dat').write_bytes(b'level')
+        (self.world/'level.dat').write_bytes(level())
         server = game.Game()
+        server.paper.selected, _ = distribution()
         server.atlas.update({'-2,1': 'f'*16}, {'x': 2, 'z': 0})
         server.atlas.change(self.pin)
         archive = game.backup(5)

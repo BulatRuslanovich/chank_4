@@ -27,11 +27,15 @@ final class Atlas implements Listener, CommandExecutor {
     private int cursor;
 
     // First 16 chars are materials for legacy readers, then 16 elevations offset by 320.
-    JsonObject sample(World world) {
+    JsonObject sample(World world, boolean generating) {
         var tiles = new JsonObject();
+        long start = System.nanoTime();
         var chunks = world.getLoadedChunks();
-        for (int i = 0; i < Math.min(chunks.length, 32); i++) {
+        int limit = Math.min(chunks.length, generating ? 8 : 32);
+        for (int i = 0; i < limit; i++) {
+            if (i > 0 && System.nanoTime() - start > 2_000_000L) break;
             Chunk c = chunks[Math.floorMod(cursor++, chunks.length)];
+            if (!c.isLoaded()) continue;
             var pixels = new StringBuilder(32);
             var heights = new StringBuilder(16);
             for (int z = 2; z < 16; z += 4) for (int x = 2; x < 16; x += 4) {

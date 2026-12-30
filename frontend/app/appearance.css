@@ -1,5 +1,4 @@
 /* The picker previews the same palette variables used by the document. */
-:root,
 [data-palette='sunset'] {
   --bg: #100f13;
   --side: #151419;
@@ -27,10 +26,11 @@
   --cover: var(--day);
   --haze: #081719;
 }
-:root,
+:root[data-font='onest'],
 [data-font='onest'] {
   --sans: 'Onest Variable', system-ui, sans-serif;
 }
+:root[data-font='inter'],
 [data-font='inter'] {
   --sans: 'Inter Variable', system-ui, sans-serif;
 }
@@ -40,12 +40,14 @@
   --night: url(/frost.webp);
   --dusk: url(/dusk.webp);
   --mono: 'JetBrains Mono Variable', monospace;
+  --display: 'Unbounded Variable', sans-serif;
   --ink: #f7f6f9;
   --subtle: #cfced8;
   --muted: #a5a5b3;
   --dim: #90919f;
   --success: #85dcb2;
   --error: #ff958f;
+  --notice: #ffda84;
   --on-accent: #1b1517;
   --lighter: color-mix(in srgb, var(--panel), white 5%);
   --hover: color-mix(in srgb, var(--panel), white 9%);
@@ -58,6 +60,50 @@
   --halo: color-mix(in srgb, var(--accent) 12%, transparent);
   --grid-line: #ffffff09;
 }
+:root,
+[data-font='golos'] {
+  --sans: 'Golos Text Variable', system-ui, sans-serif;
+}
+:root:not([data-palette]),
+[data-palette='lake'] {
+  color-scheme: light;
+  --bg: #eef3f4;
+  --panel: #fff;
+  --side: #162d35;
+  --field: #f6f9fa;
+  --accent: #12665d;
+  --cover: var(--day);
+  --haze: #112b32;
+  --ink: #152f37;
+  --subtle: #304850;
+  --muted: #516970;
+  --dim: #5b7077;
+  --success: #127053;
+  --error: #ac3541;
+  --notice: #8a501b;
+  --on-accent: #fff;
+  --lighter: #f0f5f6;
+  --hover: #e4edef;
+  --border: #d9e3e5;
+  --edge: #bbcdd1;
+  --grid-line: #2c536313;
+}
+aside {
+  color: var(--ink);
+  --panel: var(--side);
+  --lighter: #ffffff0b;
+  --hover: #ffffff12;
+  --edge: #ffffff26;
+  --border: #ffffff1a;
+  --ink: #f4faf9;
+  --subtle: #d7e1e4;
+  --dim: #9cafb6;
+  --muted: #b0c1c8;
+}
+[data-palette='lake'] aside {
+  --accent: #ffce91;
+  --selected: #2c464d;
+}
 :root[data-scenery='false'] {
   --night: none;
   --dusk: none;
@@ -67,12 +113,20 @@
   display: none;
 }
 [data-scenery='false'] .login {
-  padding: 90px 24px;
-  align-items: center;
-  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 100px 24px;
+}
+[data-scenery='false'] .login::before {
+  display: none;
+}
+[data-scenery='false'] .login .brand {
+  color: var(--ink);
 }
 [data-scenery='false'] .login-inner {
-  margin-top: 0;
+  width: min(100%, 395px);
+  margin: 0;
 }
 @media (min-width: 930px) {
   [data-scenery='false'] .hero {
@@ -80,7 +134,7 @@
     grid-template-columns: 1fr auto;
     align-items: center;
     padding: 21px 24px;
-    background: var(--panel);
+    background: var(--haze);
     border-color: var(--border);
   }
   [data-scenery='false'] .hero h2 {
@@ -139,11 +193,11 @@ button.appearance-trigger:hover,
 #appearance {
   position: fixed;
   inset: 70px max(var(--pad), calc(100vw - var(--nav) - 1780px + var(--pad))) auto auto;
-  width: min(329px, 100vw - 24px);
+  width: min(374px, 100vw - 24px);
   max-height: calc(100dvh - 90px);
   overflow: auto;
   overscroll-behavior: contain;
-  box-shadow: 0 16px 70px #0009;
+  box-shadow: 0 12px 50px #08161e36;
   border: 1px solid var(--edge);
   color: var(--ink);
   margin: 0;
@@ -171,7 +225,7 @@ button.appearance-trigger:hover,
 .swatch-grid button {
   flex: 1;
   font-family: var(--sans);
-  padding: 9px;
+  padding: 9px 5px;
   color: var(--subtle);
   background: var(--field);
   border-color: var(--border);

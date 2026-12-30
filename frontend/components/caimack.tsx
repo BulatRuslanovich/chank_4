@@ -55,7 +55,7 @@ export function Caimack({ close, imported }: { close: () => void; imported: (id:
       qc.setQueryData(['caimack'], next)
       setPage(0)
     } catch (e) {
-      notify(message(e))
+      notify(message(e), 'error')
     } finally {
       setRefreshing(false)
     }
@@ -181,7 +181,7 @@ export function Caimack({ close, imported }: { close: () => void; imported: (id:
         <div className="stack">
           <div className="row">
             <input
-              autoFocus
+              data-initial-focus
               type="search"
               aria-label="Поиск в Caimack"
               placeholder="Трек, исполнитель или альбом"

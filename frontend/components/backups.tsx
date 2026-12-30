@@ -17,11 +17,19 @@ import {
   ChevronRight,
 } from 'lucide-react'
 import { api, clock, message, number, plural, type Server } from '@/lib/api'
-import { usePanel, Card, Empty, Form, Modal } from './ui'
+import { usePanel, Card, Empty, Form, Modal, More } from './ui'
+import { inProgress } from '@/lib/management'
 import { Controls } from './terminal'
 import { archiveTime, archiveList } from '@/lib/backups'
 
-type Report = { files: number; size: number; atlas: boolean }
+type Report = {
+  files: number
+  size: number
+  atlas: boolean
+  minecraft?: string
+  build?: number
+  blocked?: string
+}
 type Result = Report | { error: string }
 type Copy = Server['backups'][number]
 const bytes = (n: number) => (n >= 2 ** 30 ? number(n / 2 ** 30) + ' ГиБ' : number(n / 2 ** 20) + ' МиБ')
@@ -87,7 +95,7 @@ function BookmarkDialog({ archive, close }: { archive: Copy; close: () => void }
               Название · {archiveTime(at)}
               <input
                 required
-                autoFocus
+                data-initial-focus
                 name="title"
                 defaultValue={title}
                 maxLength={60}
@@ -115,10 +123,19 @@ function CheckResult({ result }: { result: Result }) {
       </p>
     )
   return (
-    <p className="green-text" role="status">
-      Проверено · {number(result.files)} {plural(result.files, 'файл', 'файла', 'файлов')} ·{' '}
-      {bytes(result.size)} после распаковки · {result.atlas ? 'с картой' : 'без карты'}
-    </p>
+    <>
+      <p className="green-text" role="status">
+        Проверено · {result.minecraft && 'Paper ' + result.minecraft + ' №' + result.build + ' · '}
+        {number(result.files)} {plural(result.files, 'файл', 'файла', 'файлов')} · {bytes(result.size)} после
+        распаковки · {result.atlas ? 'с картой' : 'без карты'}
+      </p>
+      {result.blocked && (
+        <div role="alert">
+          <p className="error">{result.blocked}</p>
+          {result.minecraft && <More href="/versions/">Выбрать версию сервера</More>}
+        </div>
+      )}
+    </>
   )
 }
 
@@ -134,13 +151,15 @@ export function Backups() {
   const [query, search] = useState('')
   const [pinnedOnly, filter] = useState(false)
   const idle = ['off', 'sleep', 'error'].includes(s.status)
+  const generating = inProgress(s.generation)
+  const task = generating || s.generation.state === 'paused'
   const { rows, saved, total, expiring } = archiveList(s, query, pinnedOnly)
   async function inspect([name, , at]: Copy, restore = false) {
     check(name)
     try {
       const data = await api<Report>('verify', { name })
       set((previous) => ({ ...previous, [name]: data }))
-      if (restore && s.disk.free >= data.size * 2) {
+      if (restore && !data.blocked && s.disk.free >= data.size * 2) {
         const label = s.savedBackups?.[name] ? s.savedBackups[name] + ' · ' + archiveTime(at) : name
         confirm({
           action: { op: 'restore', name },
@@ -174,7 +193,7 @@ export function Backups() {
         tools={
           <button
             className="primary"
-            disabled={pending || !!s.plan || (!idle && s.status !== 'online')}
+            disabled={pending || !!s.plan || generating || (!idle && s.status !== 'online')}
             onClick={() =>
               confirm({
                 title: 'Создать резервную копию?',
@@ -212,6 +231,13 @@ export function Backups() {
               />
             </label>
           </div>
+        )}
+        {task && (
+          <p className="rotation-hint">
+            {generating ? 'Для создания копии поставь генерацию на паузу. ' : ''}
+            Для восстановления заверши или отмени задачу Chunky.
+            <More href="/generation/">Управлять генерацией</More>
+          </p>
         )}
         {!!expiring.size && !pinnedOnly && !query && (
           <p className="rotation-hint">
@@ -265,7 +291,15 @@ export function Backups() {
                   {busy ? 'Проверка…' : 'Проверить'}
                 </button>
                 <button
-                  disabled={!idle || !!checking || !!short || !!invalid || pending}
+                  disabled={
+                    !idle ||
+                    task ||
+                    !!checking ||
+                    !!short ||
+                    !!invalid ||
+                    !!(result && 'blocked' in result && result.blocked) ||
+                    pending
+                  }
                   title={idle ? 'Проверить архив перед восстановлением' : 'Сначала останови сервер'}
                   onClick={() => inspect(archive, true)}
                 >

@@ -7,3 +7,6 @@ frontend/.next/
 frontend/out/
 frontend/*.tsbuildinfo
 frontend/test-results/
+output/
+.playwright-cli/
+qa/node_modules/

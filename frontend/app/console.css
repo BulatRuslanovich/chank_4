@@ -65,7 +65,7 @@
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: #d3dce6;
+  color: var(--subtle);
   text-align: left;
   white-space: nowrap;
 }
@@ -123,7 +123,7 @@
   margin-left: auto;
 }
 .command-keys small {
-  color: #ffda84;
+  color: var(--notice);
 }
 @media (max-width: 760px) {
   .command .command-field input,

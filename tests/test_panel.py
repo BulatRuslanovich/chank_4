@@ -1,5 +1,6 @@
 """Authenticated HTTP smoke tests against a temporary, sleeping world."""
 import gzip
+from contextlib import closing
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
 import json
@@ -12,6 +13,7 @@ from unittest.mock import patch
 
 from domains import public_domains
 import game
+from links import make_link
 import main
 
 
@@ -52,6 +54,35 @@ class PanelTests(unittest.TestCase):
         finally:
             conn.close()
 
+    def test_static_compression_and_head_preserve_content_policy(self):
+        path = game.ROOT / 'page.html'
+        original = b'<script>test()</script><main>' + b'Chank 4 ' * 500 + b'</main>'
+        path.write_bytes(original)
+        main.assets.compressed.cache_clear()
+        self.addCleanup(main.assets.compressed.cache_clear)
+        with patch.dict(main.assets.paths, {'/':path}):
+            for mode, encoding in [('GET','gzip'),('HEAD','gzip'),('GET','gzip;q=0')]:
+                with closing(HTTPConnection(self.host, timeout=3)) as connection:
+                    connection.request(mode, '/', headers={'Accept-Encoding':encoding})
+                    response = connection.getresponse()
+                    self.assertEqual(response.status, 200)
+                    self.assertEqual(response.getheader('Content-Security-Policy'), main.assets.policy(original))
+                    self.assertEqual(response.getheader('Vary'), 'Accept-Encoding')
+                    data = response.read()
+                    if encoding == 'gzip':
+                        self.assertEqual(response.getheader('Content-Encoding'), 'gzip')
+                        self.assertLess(int(response.getheader('Content-Length')), len(original))
+                        if mode == 'HEAD':
+                            self.assertEqual(data, b'')
+                        else:
+                            self.assertEqual(gzip.decompress(data), original)
+                    else:
+                        self.assertIsNone(response.getheader('Content-Encoding'))
+                        self.assertEqual(data, original)
+        self.assertEqual(main.assets.compressed.cache_info().hits, 1)
+        self.request('session')
+        self.assertEqual(main.assets.compressed.cache_info().currsize, 1)
+
     def test_map_access_and_editing(self):
         pin = dict(op='pin', name='Пещера', kind='mine', shared=False, x=-3, z=27)
         self.assertEqual(self.request('map', authenticated=False)[0], 401)
@@ -79,6 +110,76 @@ class PanelTests(unittest.TestCase):
         status, report = self.request('verify', body)
         self.assertEqual((status, report['files']), (200, 1))
         self.assertEqual(self.request('state')[1]['status'], 'sleep')
+
+    def test_sleeping_motd_rejects_lost_update_from_another_tab(self):
+        previous = self.request('session')[1]['motd']
+        first = previous | {'sleep': previous['sleep'] | {'text': 'Проснуться'}}
+        request = dict(op='motd', config=first, previous=previous)
+        self.assertEqual(self.request('action', request)[0], 200)
+        self.assertEqual(self.request('session')[1]['motd'], first)
+        status, data = self.request('action', request | dict(config=previous))
+        self.assertEqual(status, 400)
+        self.assertIn('другой вкладке', data['error'])
+        self.assertEqual(self.request('session')[1]['motd'], first)
+        self.assertEqual(main.game.status(), 'sleep')
+
+    def test_session_can_skip_unused_console_history_and_log(self):
+        server = main.game
+        server.log.extend(['a']*100)
+        server.history.extend([[0, 0, 20, 0]]*80)
+        server.cfg['audit'] = [[0,'log']]*50
+        for view, expected in [('compact',(0,0,0)), ('console',(100,0,0)),
+                               ('home',(20,80,5)), ('moderation',(0,0,50))]:
+            route = 'session?view='+view
+            self.assertEqual(self.request(route, authenticated=False), (200, None))
+            code, data = self.request(route)
+            self.assertEqual(code, 200)
+            self.assertEqual(tuple(len(data[k]) for k in ('log','history','audit')), expected)
+        self.assertEqual(len(self.request('session')[1]['log']), 100)
+
+    def test_switch_prevents_concurrent_panel_writes(self):
+        main.game.job = 'switching'
+        for op in ('command','password','restore','settings','motd','read','invite','generation'):
+            status, result = self.request('action', dict(op=op))
+            self.assertEqual(status, 400)
+            self.assertIn('версии', result['error'])
+        self.assertEqual(self.request('paper', authenticated=False)[0], 401)
+        self.assertEqual(self.request('paper')[0], 200)
+
+    def test_editor_verifies_revision_yaml_and_power_state(self):
+        path = main.GAME / 'bukkit.yml'
+        path.write_text('foo: true\n')
+        _, doc = self.request('action', dict(op='read', name=path.name))
+        update = dict(op='write', name=path.name, text='foo: false\n', revision=doc['revision'])
+        with patch.object(main.game, 'proc', object()):
+            self.assertEqual(self.request('action', update)[0], 400)
+        for change in (dict(text='key: [broken'), dict(name='../outside'), dict(revision='')):
+            self.assertEqual(self.request('action', update | change)[0], 400)
+            self.assertFalse(path.with_suffix('.yml.bak').exists())
+        self.assertEqual(self.request('action', update)[0], 200)
+        self.assertEqual(self.request('action', update)[0], 400)
+        self.assertEqual(path.read_text(), 'foo: false\n')
+        self.assertEqual(path.with_suffix('.yml.bak').read_text(), 'foo: true\n')
+
+    def test_malformed_action_is_rejected(self):
+        for body in [[], 1, 'data', {}, dict(op='command', text={}), dict(op='motd', config={})]:
+            self.assertEqual(self.request('action', body)[0], 400)
+        with patch.object(main.game, 'status', return_value='online'):
+            for command in ('/ ', 'stop', '/chunky pause', 'minimotd reload', '/minecraft:stop'):
+                self.assertEqual(self.request('action', dict(op='command', text=command))[0], 400)
+
+    def test_ambiguous_request_headers_are_rejected(self):
+        for key, value in [('Content-Length', '2'),('Transfer-Encoding','chunked'),
+                           ('Origin','http://'+self.host), ('Host',self.host)]:
+            with closing(HTTPConnection(self.host, timeout=3)) as conn:
+                conn.putrequest('POST','/api/action')
+                conn.putheader('Content-Type','application/json')
+                conn.putheader('Origin','http://'+self.host)
+                conn.putheader('Content-Length','2')
+                conn.putheader('Cookie','chank=test')
+                conn.putheader(key, value)
+                conn.endheaders(b'{}')
+                self.assertIn(conn.getresponse().status, (400,403))
 
     def test_addon_api_only_accepts_pinned_names_and_booleans(self):
         change = dict(op='addon', name='voicechat', enabled=False)
@@ -216,7 +317,7 @@ class PanelTests(unittest.TestCase):
         library.root.mkdir()
         source = library.root / 'song.mp3'
         source.write_bytes(self.sample[:427] + self.sample)
-        (library.root / 'other.mp3').symlink_to(source)
+        make_link(self, library.root / 'other.mp3', source)
         (library.root / 'skip.txt').write_bytes(b'ignored')
         self.assertEqual(self.request('caimack', authenticated=False)[0], 401)
         with patch('caimack.metadata', return_value=(
@@ -284,7 +385,7 @@ class PanelTests(unittest.TestCase):
     def test_bookmarks_and_downloads_require_session_and_known_archive(self):
         name = game.backup(5)
         path = game.BACKUPS / name
-        (game.BACKUPS / 'world-link.zip').symlink_to(path)
+        make_link(self, game.BACKUPS / 'world-link.zip', path)
         body = dict(op='bookmark', name=name, title='До стройки')
         self.assertEqual(self.request('action', body, authenticated=False)[0], 401)
         self.assertEqual(self.request('action', body, origin='http://elsewhere')[0], 403)

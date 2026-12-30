@@ -204,7 +204,7 @@ export function CommandLine({ mini, sent }: { mini: boolean; sent: () => void })
             }
             sent()
           } catch (error) {
-            notify(message(error))
+            notify(message(error), 'error')
           }
         }}
       >

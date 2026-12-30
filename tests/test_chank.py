@@ -7,6 +7,7 @@ from unittest.mock import patch
 from zipfile import ZipFile
 
 import game
+from links import make_link
 from store import Store
 
 
@@ -54,6 +55,19 @@ class ChankTests(unittest.TestCase):
             game.backup(3)
         self.assertEqual(len(game.archives()), 3)
 
+    def test_incomplete_heartbeat_does_not_signal_readiness(self):
+        server = game.Game()
+        data = dict(tiles={}, players=[], spawnX=4, spawnZ=-1, tps=20)
+        for bad in [dict(players=[{}]), dict(tiles=[]), dict(tps=float('nan')), dict(spawnX=None)]:
+            with self.assertRaises(ValueError):
+                server.heartbeat_data(data | bad)
+            self.assertFalse(server.heartbeat)
+            self.assertFalse(server.ready.is_set())
+        server.heartbeat_data(data | dict(status='off', token='private'))
+        self.assertTrue(server.ready.is_set())
+        self.assertNotIn('token', server.state())
+        self.assertEqual(server.state()['status'], 'sleep')
+
     def test_reject_bad_zip(self):
         with ZipFile(game.BACKUPS/'world-bad.zip','w') as z:
             z.writestr('world/level.dat', b'bad')
@@ -80,8 +94,9 @@ class ChankTests(unittest.TestCase):
         from proxy import GAME_VERSION, PROTOCOL, integer, number
         from io import BytesIO
         root = Path(__file__).resolve().parents[1]
-        self.assertIn(f"VERSION = '{GAME_VERSION}'", (root/'fetch.py').read_text())
-        self.assertIn(f"api-version: '{GAME_VERSION}'",
+        from paper import DEFAULT, RELEASES
+        self.assertEqual(DEFAULT, GAME_VERSION)
+        self.assertIn(f"api-version: '{min(RELEASES)}'",
                       (root/'plugin/src/main/resources/plugin.yml').read_text())
         self.assertEqual(integer(BytesIO(number(PROTOCOL))), 777)
 
@@ -103,11 +118,14 @@ class ChankTests(unittest.TestCase):
         (web/'players').mkdir(parents=True)
         (web/'players/index.html').write_bytes(b'<script>abc</script>')
         (web/'players/index.txt').write_text('flight')
-        (web/'unsafe').symlink_to(self.level)
+        (web/'players/__next.$d$section').mkdir()
+        (web/'players/__next.$d$section/__PAGE__.txt').write_text('page')
+        make_link(self, web/'unsafe', self.level)
         with patch.object(assets, 'paths', assets.build_index(web)):
             for route in ('/players', '/players/', '/players/index.html'):
                 asset = assets.lookup(route)
                 self.assertIn("script-src 'self' 'sha256-ungWv48Bz+pBQUDeXa4iI7ADYaOWF3qctBD/YfIAFa0='", asset['csp'])
             self.assertEqual(assets.lookup('/players/index.txt?_rsc=1')['mime'], 'text/x-component')
+            self.assertEqual(assets.lookup('/players/__next.$d$section.__PAGE__.txt?_rsc=2')['data'], b'page')
             for invalid in ('/unsafe','/../admin.hash','/%2e%2e/game/world/level.dat','/api/state'):
                 self.assertIsNone(assets.lookup(invalid))

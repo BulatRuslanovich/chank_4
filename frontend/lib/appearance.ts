@@ -1,5 +1,5 @@
-export const palettes = { sunset: 'Закат', frost: 'Иней', spruce: 'Тайга' }
-export const fonts = { onest: 'Onest', inter: 'Inter' }
+export const palettes = { lake: 'Берег', sunset: 'Закат', frost: 'Иней', spruce: 'Тайга' }
+export const fonts = { golos: 'Golos', onest: 'Onest', inter: 'Inter' }
 export type Appearance = {
   palette: keyof typeof palettes
   font: keyof typeof fonts
@@ -7,7 +7,7 @@ export type Appearance = {
 }
 
 export const preferencesKey = 'chank.appearance'
-export const defaults: Appearance = { palette: 'sunset', font: 'onest', scenery: true }
+export const defaults: Appearance = { palette: 'lake', font: 'golos', scenery: true }
 
 export function readAppearance(saved: string | null): Appearance {
   if (!saved) return defaults

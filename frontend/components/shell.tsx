@@ -37,10 +37,14 @@ import {
   LoaderCircle,
   WifiOff,
   Check,
+  CircleAlert,
   LockKeyhole,
+  Boxes,
+  PackageOpen,
+  Paintbrush,
 } from 'lucide-react'
-import { api, ApiError, copy, message, type Action, type Server } from '@/lib/api'
-import { titles, sections } from '@/lib/routes'
+import { api, ApiError, copy, message, statuses, type Action, type Server } from '@/lib/api'
+import { titles, sections, matchesRoute, type Route } from '@/lib/routes'
 import { Context, Modal, usePanel, type Confirm } from './ui'
 import { AppearanceButton, AppearancePicker } from './appearance'
 import { ActionDialog, Operations } from './maintenance'
@@ -54,6 +58,9 @@ const icons = {
   console: SquareTerminal,
   world: Earth,
   map: MapIcon,
+  generation: Boxes,
+  motd: Paintbrush,
+  versions: PackageOpen,
   plugins: Blocks,
   discs: Disc3,
   paintings: Images,
@@ -61,11 +68,12 @@ const icons = {
   backups: Archive,
   settings: Settings,
 }
-const groups: Partial<Record<(typeof navigation)[number], string>> = {
-  home: 'Сервер',
-  world: 'Управление',
-  backups: 'Система',
+const groups: Partial<Record<Route, string>> = {
+  players: 'Сообщество',
+  map: 'Мир',
+  motd: 'Сервер',
 }
+const shortcuts = ['home', 'players', 'map', 'console'] as const
 function Brand() {
   return (
     <div className="brand">
@@ -77,6 +85,7 @@ function Brand() {
 function Login({ reload }: { reload: () => Promise<unknown> }) {
   const [visible, toggle] = useState(false)
   const login = useMutation({
+    gcTime: 0,
     mutationFn: async (password: string) => {
       await api('login', { password })
       await reload()
@@ -88,6 +97,7 @@ function Login({ reload }: { reload: () => Promise<unknown> }) {
       <AppearanceButton />
       <div className="login-inner">
         <h1>Вход в панель</h1>
+        <p>Управление миром Chank 4</p>
         <form
           onSubmit={(e) => {
             e.preventDefault()
@@ -95,12 +105,14 @@ function Login({ reload }: { reload: () => Promise<unknown> }) {
           }}
           className="stack"
         >
-          <label>
-            Пароль администратора
+          <input type="text" name="username" value="admin" autoComplete="username" hidden readOnly />
+          <div className="password-field">
+            <label htmlFor="admin-login">Пароль администратора</label>
             <div className="pass">
               <KeyRound />
               <input
                 required
+                id="admin-login"
                 name="password"
                 autoComplete="current-password"
                 type={visible ? 'text' : 'password'}
@@ -115,19 +127,19 @@ function Login({ reload }: { reload: () => Promise<unknown> }) {
                 {visible ? <EyeOff /> : <Eye />}
               </button>
             </div>
-          </label>
+          </div>
           {login.error && (
             <p className="error" role="alert">
               {message(login.error)}
             </p>
           )}
           <button className="primary" disabled={login.isPending}>
-            Войти в панель {login.isPending ? <LoaderCircle className="spin" /> : <ArrowRight />}
+            Войти {login.isPending ? <LoaderCircle className="spin" /> : <ArrowRight />}
           </button>
         </form>
       </div>
       <div className="login-foot">
-        <LockKeyhole /> Панель управления сервером
+        <LockKeyhole /> Доступ только для администратора
       </div>
     </main>
   )
@@ -143,11 +155,10 @@ function Navigation({ logout, notify }: { logout: () => Promise<void>; notify: (
     0,
     navigation.findIndex((k) => path.split('/')[1] === k),
   )
-  const address = usePanel().s.gameAddress ?? window.location.hostname + ':25565'
+  const { s } = usePanel()
+  const address = s.gameAddress ?? window.location.hostname + ':' + (s.gamePort ?? 25565)
   const url = (i: number) => (i === 0 ? '/' : '/' + navigation[i] + '/')
-  const matches = navigation
-    .map((_, i) => i)
-    .filter((i) => titles[navigation[i]].toLowerCase().includes(term.toLowerCase()))
+  const matches = navigation.map((_, i) => i).filter((i) => matchesRoute(navigation[i], term))
   function open() {
     setTerm('')
     setCursor(0)
@@ -163,21 +174,28 @@ function Navigation({ logout, notify }: { logout: () => Promise<void>; notify: (
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   }, [])
+  useEffect(() => {
+    document.querySelector('aside a[aria-current]')?.scrollIntoView({ block: 'nearest' })
+  }, [index])
   const links = (
     <>
-      <nav>
+      <nav aria-label="Разделы">
         {navigation.map((k, i) => {
           const Icon = icons[navigation[i]]
           return (
             <div key={k}>
               {groups[k] && <h3>{groups[k]}</h3>}
               <Link
+                prefetch={false}
                 onClick={() => showDrawer(false)}
                 href={url(i)}
                 aria-current={index === i ? 'page' : undefined}
               >
                 <Icon />
                 {i ? titles[k] : 'Обзор'}
+                {k === 'generation' && s.generation.state === 'running' && (
+                  <small>{Math.floor(s.generation.percent ?? 0)}%</small>
+                )}
               </Link>
             </div>
           )
@@ -188,7 +206,7 @@ function Navigation({ logout, notify }: { logout: () => Promise<void>; notify: (
           <ShieldCheck />
         </div>
         <div>
-          Администратор<small>Владелец</small>
+          Администратор<small>{statuses[s.status]}</small>
         </div>
         <button aria-label="Выйти" title="Выйти" className="icon ghost" onClick={() => void logout()}>
           <LogOut />
@@ -198,10 +216,22 @@ function Navigation({ logout, notify }: { logout: () => Promise<void>; notify: (
   )
   return (
     <>
+      <a className="skip" href="#workspace">
+        К содержимому
+      </a>
       <aside>
-        <Link href="/" aria-label="На главную">
+        <Link href="/" aria-label="Chank 4 · на главную">
           <Brand />
         </Link>
+        <button
+          onClick={open}
+          className="quick"
+          title="Поиск по разделам"
+          aria-keyshortcuts="Control+k Meta+k"
+        >
+          <Search />
+          <span>Поиск</span> <kbd>Ctrl K</kbd>
+        </button>
         {links}
       </aside>
       {drawer && (
@@ -217,7 +247,7 @@ function Navigation({ logout, notify }: { logout: () => Promise<void>; notify: (
         <div className="row">
           <button
             className="quiet address"
-            aria-label="Скопировать адрес игры"
+            aria-label={address + ' · скопировать адрес игры'}
             onClick={async () => notify((await copy(address)) ? 'Адрес сервера скопирован' : address)}
             title={address}
           >
@@ -228,14 +258,37 @@ function Navigation({ logout, notify }: { logout: () => Promise<void>; notify: (
           <AppearanceButton />
           <button onClick={open} className="quick" aria-label="Поиск по разделам">
             <Search />
-            <span>Поиск</span> <kbd>Ctrl K</kbd>
           </button>
         </div>
       </header>
+      <footer className="dock" aria-label="Быстрый доступ">
+        {shortcuts.map((k) => {
+          const Icon = icons[k]
+          return (
+            <Link
+              key={k}
+              href={k === 'home' ? '/' : '/' + k + '/'}
+              prefetch={false}
+              aria-current={navigation[index] === k ? 'page' : undefined}
+            >
+              <Icon />
+              {k === 'home' ? 'Обзор' : k === 'map' ? 'Карта' : titles[k]}
+            </Link>
+          )
+        })}
+        <button
+          onClick={() => showDrawer(true)}
+          aria-label="Ещё · все разделы"
+          aria-pressed={!shortcuts.some((k) => k === navigation[index])}
+        >
+          <Menu />
+          Ещё
+        </button>
+      </footer>
       {find && (
         <Modal title="Перейти к разделу" close={() => setFind(false)}>
           <input
-            autoFocus
+            data-initial-focus
             aria-label="Название раздела"
             placeholder="Например, консоль"
             value={term}
@@ -264,6 +317,7 @@ function Navigation({ logout, notify }: { logout: () => Promise<void>; notify: (
               return (
                 <Link
                   key={i}
+                  prefetch={false}
                   href={url(i)}
                   onClick={() => setFind(false)}
                   className={n === cursor ? 'chosen' : ''}
@@ -284,58 +338,65 @@ function Navigation({ logout, notify }: { logout: () => Promise<void>; notify: (
 
 function Session({ children }: { children: ReactNode }) {
   const qc = useQueryClient()
+  const section = usePathname().split('/')[1]
+  const view = !section ? 'home' : ['console', 'moderation'].includes(section) ? section : 'compact'
   const [confirm, ask] = useState<Confirm | null>(null)
-  const [toast, setToast] = useState('')
+  const [toast, setToast] = useState<{ text: string; error: boolean } | null>(null)
   const [commandHistory, setHistory] = useState<string[]>([])
   function rememberCommand(text: string) {
     setHistory((lines) => [text, ...lines.filter((line) => line !== text)].slice(0, 40))
   }
   const timeout = useRef<ReturnType<typeof setTimeout> | null>(null)
-  function notify(msg: string) {
+  function notify(msg: string, kind?: 'error') {
     if (timeout.current) clearTimeout(timeout.current)
-    setToast(msg)
-    timeout.current = setTimeout(() => setToast(''), 3200)
+    setToast({ text: msg, error: kind === 'error' })
+    timeout.current = setTimeout(() => setToast(null), kind === 'error' ? 7000 : 3200)
   }
-  const state = useQuery({
-    queryKey: ['server'],
-    queryFn: async ({ signal }) => {
-      return api<Server | null>('session', undefined, signal)
+  useEffect(
+    () => () => {
+      if (timeout.current) clearTimeout(timeout.current)
     },
-    refetchInterval: (q) => (q.state.data === null ? false : 2400),
+    [],
+  )
+  const state = useQuery<Server | null>({
+    queryKey: ['server', view],
+    gcTime: 0,
+    placeholderData: (previous) => previous,
+    queryFn: async ({ signal }) => {
+      return api<Server | null>('session?view=' + view, undefined, signal)
+    },
+    refetchInterval: (q) => (q.state.data === null ? false : q.state.data?.paper.action ? 1000 : 2400),
     retry: false,
   })
   // The session can also end on the server when another browser signs in.
   useEffect(() => {
     if (state.data === null) {
       setHistory([])
-      qc.removeQueries({ queryKey: ['completions'] })
-      qc.removeQueries({ queryKey: ['discs'] })
-      qc.removeQueries({ queryKey: ['paintings'] })
-      qc.removeQueries({ queryKey: ['caimack'] })
+      qc.removeQueries({ predicate: (q) => q.queryKey[0] !== 'server' })
+      ask(null)
+      setToast(null)
     }
   }, [state.data === null, qc])
   async function expire() {
     await qc.cancelQueries()
-    qc.removeQueries({ queryKey: ['rules'] })
-    qc.removeQueries({ queryKey: ['map'] })
-    qc.removeQueries({ queryKey: ['profiles'] })
-    qc.setQueryData(['server'], null)
+    qc.setQueriesData({ queryKey: ['server'] }, null)
     ask(null)
-    setToast('')
+    setToast(null)
   }
   async function logout() {
     try {
       await api('logout', {})
     } catch (e) {
       if (!(e instanceof ApiError && e.status === 401)) {
-        notify(message(e))
+        notify(message(e), 'error')
         return
       }
     }
     await expire()
   }
   const action = useMutation({
-    mutationFn: (payload: Action) => api<{ code?: string; text?: string }>('action', payload),
+    mutationFn: (payload: Action) =>
+      api<{ code?: string; text?: string; revision?: string }>('action', payload),
     onError: async (e) => {
       if (e instanceof ApiError && e.status === 401) await expire()
     },
@@ -394,7 +455,7 @@ function Session({ children }: { children: ReactNode }) {
     >
       <div className="app">
         <Navigation logout={logout} notify={notify} />
-        <main className="workspace">
+        <main className="workspace" id="workspace" tabIndex={-1}>
           {state.isError && (
             <div className="warning">
               <WifiOff />
@@ -402,15 +463,19 @@ function Session({ children }: { children: ReactNode }) {
             </div>
           )}
           <Operations />
-          {s.fault && <div className="warning">{s.fault}</div>}
+          {s.fault && (
+            <div role="alert" className="warning">
+              {s.fault}
+            </div>
+          )}
           {children}
         </main>
       </div>
       {confirm && <ActionDialog confirm={confirm} close={() => ask(null)} />}
       {toast && (
-        <div role="status" className="toast">
-          <Check />
-          {toast}
+        <div role={toast.error ? 'alert' : 'status'} className="toast">
+          {toast.error ? <CircleAlert /> : <Check />}
+          {toast.text}
         </div>
       )}
     </Context.Provider>

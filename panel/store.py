@@ -4,6 +4,7 @@ import json
 import os
 import re
 import secrets
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -13,12 +14,25 @@ GAME = ROOT / 'game'
 APP = Path(__file__).resolve().parents[1]
 NAME = re.compile(r'[A-Za-z0-9_]{3,16}')
 LOCK = threading.RLock()
+PASSWORD_SLOTS = threading.BoundedSemaphore(3)
 
 
 def write(path, text):
-    temp = path.with_suffix(path.suffix + '.new')
-    temp.write_text(text, encoding='utf8')
-    temp.replace(path)
+    """Replace a complete file in the same directory without following a stale temporary link."""
+    with tempfile.NamedTemporaryFile(dir=path.parent, mode='w', newline='', encoding='utf8', delete=False) as out:
+        temp = Path(out.name)
+        try:
+            out.write(text)
+            out.flush()
+            os.fsync(out.fileno())
+        except Exception:
+            out.close()
+            temp.unlink(missing_ok=True)
+            raise
+    try:
+        temp.replace(path)
+    finally:
+        temp.unlink(missing_ok=True)
 
 
 def digest(value, salt=None):
@@ -90,21 +104,31 @@ class Store:
         self.event(f'{labels[action]} · {name} {reason}'.rstrip())
         return result
 
-    def authenticate(self, name, password, code):
-        with LOCK:
-            if not self.allowed(name) or not 8 <= len(password) <= 64:
-                return False
-            now = time.monotonic()
-            recent = [t for t in self.attempts.get(name, []) if now - t < 120]
-            if len(recent) >= 5:
-                return False
-            member = self.member(name)
-            if not matches(code if member['pending'] else password, member['hash']):
+    def authenticate(self, name, password, code, *, active=lambda: True):
+        if not isinstance(password, str) or not 8 <= len(password) <= 64 or not isinstance(code, str):
+            return False
+        with PASSWORD_SLOTS:
+            with LOCK:
+                if not active() or not self.allowed(name):
+                    return False
+                now = time.monotonic()
+                recent = [t for t in self.attempts.get(name, []) if now - t < 120]
+                if len(recent) >= 5:
+                    return False
                 self.attempts[name] = recent + [now]
+                member = self.member(name)
+                encoded, pending = member['hash'], member['pending']
+            if not matches(code if pending else password, encoded):
                 return False
-            if member['pending']:
-                member.update(hash=digest(password), pending=False, expires=0)
-            self.attempts.pop(name, None)
-            member['last'] = int(time.time())
-            self.event('Вход · ' + name)
-            return True
+            new_hash = digest(password) if pending else None
+            with LOCK:
+                # A password reset, ban or restarted Paper invalidates the response.
+                if (not active() or not self.allowed(name) or self.member(name) is not member
+                        or member['hash'] != encoded):
+                    return False
+                if pending:
+                    member.update(hash=new_hash, pending=False, expires=0)
+                self.attempts.pop(name, None)
+                member['last'] = int(time.time())
+                self.event('Вход · ' + name)
+                return True

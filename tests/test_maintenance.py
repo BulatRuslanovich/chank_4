@@ -69,6 +69,19 @@ class MaintenanceTests(unittest.TestCase):
         self.assertIsNone(g.plan)
         self.worker.assert_not_called()
 
+    def test_slow_launch_warns_and_late_heartbeat_recovers_without_killing_java(self):
+        g = self.game
+        g.heartbeat = 0
+        g.started = time.monotonic()
+        self.assertEqual(g.status(), 'starting')
+        g.started -= game.START_TIMEOUT + 1
+        self.assertEqual(g.status(), 'stale')
+        self.assertIn('Chank', g.state()['fault'])
+        g.proc.terminate.assert_not_called()
+        g.heartbeat_data(dict(tiles={}, players=[], spawnX=0, spawnZ=0))
+        self.assertEqual(g.status(), 'online')
+        self.assertEqual(g.state()['fault'], '')
+
     def test_deadline_and_warnings_are_not_repeated(self):
         g = self.game
         g.schedule('restart', 600)
@@ -89,6 +102,12 @@ class MaintenanceTests(unittest.TestCase):
         g.advance_plan(t + 602)
         self.assertIsNone(g.plan)
         self.worker.return_value.start.assert_called_once()
+
+    def test_deadline_does_not_gain_a_second_at_float_boundary(self):
+        start = 1023.12345671
+        plan = game.Plan('restart', 600, started=start)
+        for elapsed in (0, 300, 540, 570, 590, 600):
+            self.assertEqual(plan.remaining(start + elapsed), 600 - elapsed)
 
     def test_bad_action_or_delay(self):
         for delay in (1, -60, None, False, '60', 60.0, 3600):

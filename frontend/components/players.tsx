@@ -82,7 +82,7 @@ function Invite({ reset, close }: { reset?: string; close: () => void }) {
                   maxLength={16}
                   placeholder="Ник игрока"
                   autoComplete="off"
-                  autoFocus
+                  data-initial-focus
                 />
               </label>
               <p>
@@ -123,7 +123,7 @@ function Profile({ name, close }: { name: string; close: () => void }) {
     </div>
   )
   const send = (text: string) => run({ op: 'command', text }, 'Команда отправлена')
-  const command = (text: string) => send(text).catch((e) => notify(message(e)))
+  const command = (text: string) => send(text).catch((e) => notify(message(e), 'error'))
   return (
     <Modal title={name} close={close} wide>
       <Statistics name={name} online={!!p}>
@@ -273,7 +273,7 @@ function MemberRow({ m, access }: { m: Member; access: boolean }) {
           ? 'Был в игре ' + clock(m.last)
           : 'Нет входов'
   const release = (op: 'unmute' | 'unban') =>
-    run({ op, name }, 'Ограничение снято').catch((e) => notify(message(e)))
+    run({ op, name }, 'Ограничение снято').catch((e) => notify(message(e), 'error'))
   return (
     <div className="line member">
       <Face name={name} />
@@ -327,7 +327,9 @@ function MemberRow({ m, access }: { m: Member; access: boolean }) {
       ) : (
         op && (
           <Modal
-            title={{ ban: 'Заблокировать', mute: 'Отключить чат и микрофон', kick: 'Отключить' }[op] + ' · ' + name}
+            title={
+              { ban: 'Заблокировать', mute: 'Отключить чат и микрофон', kick: 'Отключить' }[op] + ' · ' + name
+            }
             close={close}
           >
             <Form
@@ -347,7 +349,7 @@ function MemberRow({ m, access }: { m: Member; access: boolean }) {
             >
               <label>
                 Причина
-                <input name="reason" maxLength={90} autoFocus placeholder="Необязательно" />
+                <input name="reason" maxLength={90} data-initial-focus placeholder="Необязательно" />
               </label>
             </Form>
           </Modal>
@@ -373,14 +375,24 @@ export function Players({ section }: { section: 'access' | 'moderation' | 'playe
   return (
     <>
       <Card
-        icon={section === 'access' ? ShieldCheck : Users}
-        title={section === 'moderation' ? 'Ограничения' : `Игроки · ${s.members.length}`}
+        icon={section === 'access' ? ShieldCheck : section === 'moderation' ? ShieldBan : Users}
+        title={
+          section === 'moderation'
+            ? 'Ограничения'
+            : (section === 'access' ? 'Доступ' : 'Игроки') + ' · ' + s.members.length
+        }
         tools={<InviteButton />}
       >
         <div className="bar">
           <label className="find">
             <Search />
-            <input placeholder="Поиск по нику" value={term} onChange={(e) => search(e.target.value)} />
+            <input
+              type="search"
+              aria-label="Поиск по нику"
+              placeholder="Поиск по нику"
+              value={term}
+              onChange={(e) => search(e.target.value)}
+            />
           </label>
           <div className="segment">
             <button aria-pressed={!only} onClick={() => setOnly(false)}>
@@ -394,8 +406,32 @@ export function Players({ section }: { section: 'access' | 'moderation' | 'playe
         {rows.length ? (
           rows.map((m) => <MemberRow key={m.name} m={m} access={section === 'access'} />)
         ) : (
-          <Empty icon={Users} title={s.members.length ? 'Игроки не найдены' : 'Список пуст'}>
-            {!s.members.length && <p>Создай персональное приглашение для первого игрока.</p>}
+          <Empty
+            icon={term || only ? Search : section === 'access' ? KeyRound : Users}
+            title={
+              term
+                ? 'Игроки не найдены'
+                : only
+                  ? {
+                      players: 'Сейчас никто не играет',
+                      access: 'Нет открытых приглашений',
+                      moderation: 'Нет ограничений',
+                    }[section]
+                  : 'Игроков пока нет'
+            }
+          >
+            {!s.members.length ? (
+              <p>Создай персональное приглашение для первого игрока.</p>
+            ) : (
+              <button
+                onClick={() => {
+                  search('')
+                  setOnly(false)
+                }}
+              >
+                Сбросить фильтры
+              </button>
+            )}
           </Empty>
         )}
       </Card>

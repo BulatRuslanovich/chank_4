@@ -21,6 +21,7 @@
 }
 .art-fields label {
   min-width: min(230px, 100%);
+  grid-template-columns: minmax(0, 1fr);
 }
 .art-stage {
   display: grid;

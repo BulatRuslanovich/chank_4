@@ -1,3 +1,4 @@
+import { Suspense } from 'react'
 import { sections, titles, type Section } from '@/lib/routes'
 import { Players } from '@/components/players'
 import { Terminal } from '@/components/terminal'
@@ -7,6 +8,9 @@ import { Plugins } from '@/components/plugins'
 import { Paintings } from '@/components/paintings'
 import { Discs } from '@/components/discs'
 import { World } from '@/components/world'
+import { GenerationPage } from '@/components/generation'
+import { MotdEditor } from '@/components/motd'
+import { Versions } from '@/components/versions'
 import { Files, SettingsForm } from '@/components/tools'
 
 type Props = { params: Promise<{ section: Section }> }
@@ -28,8 +32,22 @@ export default async function Page({ params }: Props) {
       return <Terminal />
     case 'world':
       return <World />
+    case 'generation':
+      return (
+        <Suspense fallback={null}>
+          <GenerationPage />
+        </Suspense>
+      )
+    case 'motd':
+      return <MotdEditor />
+    case 'versions':
+      return <Versions />
     case 'map':
-      return <WorldMap />
+      return (
+        <Suspense fallback={null}>
+          <WorldMap />
+        </Suspense>
+      )
     case 'plugins':
       return <Plugins />
     case 'paintings':

@@ -5,7 +5,7 @@ services:
     user: "${CHANK_UID:-1000}:${CHANK_GID:-1000}"
     restart: unless-stopped
     init: true
-    stop_grace_period: 2m
+    stop_grace_period: 4m
     mem_limit: 6g
     cpus: 4
     pids_limit: 400

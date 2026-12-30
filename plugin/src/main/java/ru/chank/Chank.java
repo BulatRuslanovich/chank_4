@@ -1,18 +1,11 @@
 package ru.chank;
 
 import com.google.gson.*;
+import io.papermc.paper.ServerBuildInfo;
 import io.papermc.paper.datacomponent.DataComponentTypes;
 import io.papermc.paper.datacomponent.item.TooltipDisplay;
-import io.papermc.paper.connection.PlayerConfigurationConnection;
-import io.papermc.paper.dialog.Dialog;
-import io.papermc.paper.event.connection.configuration.AsyncPlayerConnectionConfigureEvent;
-import io.papermc.paper.event.player.*;
+import io.papermc.paper.event.player.AsyncChatEvent;
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
-import io.papermc.paper.registry.data.dialog.*;
-import io.papermc.paper.registry.data.dialog.action.DialogAction;
-import io.papermc.paper.registry.data.dialog.input.DialogInput;
-import io.papermc.paper.registry.data.dialog.type.DialogType;
-import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -27,18 +20,12 @@ import org.bukkit.permissions.PermissionAttachment;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
 
-import java.net.URI;
-import java.net.http.*;
-import java.time.Duration;
 import java.util.*;
-import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class Chank extends JavaPlugin implements Listener {
-    private static final Key SUBMIT = Key.key("chank:login");
-    private final Map<PlayerConfigurationConnection, CompletableFuture<JsonObject>> dialogs =
-        new ConcurrentHashMap<>();
-    private final HttpClient client = HttpClient.newHttpClient();
+    private final PanelClient panel = new PanelClient();
+    private final Access access = new Access(panel);
     private final AtomicBoolean sending = new AtomicBoolean();
     private volatile Set<String> muted = Set.of();
     private final Map<UUID, PermissionAttachment> voiceMutes = new HashMap<>();
@@ -48,9 +35,19 @@ public final class Chank extends JavaPlugin implements Listener {
     private final Records records = new Records(getLogger());
     private final Paintings paintings = new Paintings(this);
     private JsonObject deliveryReceipt;
+    private PreGeneration generation;
 
     @Override public void onEnable() {
+        Bukkit.getPluginManager().registerEvents(access, this);
         Bukkit.getPluginManager().registerEvents(this, this);
+        // A missing optional integration must never disable the authentication gate.
+        if (Bukkit.getPluginManager().isPluginEnabled("Chunky")) {
+            try {
+                generation = new PreGeneration();
+            } catch (RuntimeException | LinkageError e) {
+                getLogger().warning("Chunky недоступен: " + e);
+            }
+        }
         Bukkit.getPluginManager().registerEvents(style, this);
         paintings.load();
         Bukkit.getPluginManager().registerEvents(paintings, this);
@@ -67,67 +64,13 @@ public final class Chank extends JavaPlugin implements Listener {
     }
 
     @Override public void onDisable() {
-        dialogs.values().forEach(f -> f.cancel(false));
-        records.close();
-        client.close();
-    }
-
-    private JsonObject post(String path, JsonObject data) throws Exception {
-        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:8766/" + path))
-            .timeout(Duration.ofSeconds(4))
-            .header("Authorization", System.getenv("CHANK_TOKEN"))
-            .POST(HttpRequest.BodyPublishers.ofString(data.toString())).build();
-        var response = client.send(request, HttpResponse.BodyHandlers.ofString());
-        if (response.statusCode() != 200) throw new IllegalStateException("Panel offline");
-        return JsonParser.parseString(response.body()).getAsJsonObject();
-    }
-
-    // Keep responses attached to the exact configuration connection, never just a nickname.
-    @EventHandler public void login(AsyncPlayerConnectionConfigureEvent event) {
-        var c = event.getConnection();
-        boolean ok = false;
+        access.close();
+        panel.close();
         try {
-            var name = c.getProfile().getName();
-            var query = new JsonObject();
-            query.addProperty("name", name);
-            var access = post("access", query);
-            if (!access.get("allowed").getAsBoolean()) return;
-            boolean registration = access.get("pending").getAsBoolean();
-            List<DialogInput> inputs = new ArrayList<>();
-            if (registration) inputs.add(DialogInput.text("code", 260, Component.text("Код приглашения"), true, "", 32, null));
-            inputs.add(DialogInput.text("password", 260, Component.text(registration ?
-                "Придумай пароль для игры (8–64 знака)" : "Пароль для игры"), true, "", 64, null));
-            var dialog = Dialog.create(b -> b.empty()
-                .base(DialogBase.builder(Style.brand().append(Style.note("  /  " + name)))
-                    .canCloseWithEscape(false).inputs(inputs)
-                    .afterAction(DialogBase.DialogAfterAction.WAIT_FOR_RESPONSE).build())
-                .type(DialogType.notice(ActionButton.create(Component.text("Войти"), null,
-                    160, DialogAction.customClick(SUBMIT, null)))));
-            var answer = new CompletableFuture<JsonObject>();
-            dialogs.put(c, answer);
-            c.getAudience().showDialog(dialog);
-            var data = answer.get(60, TimeUnit.SECONDS);
-            if (!c.isConnected()) return;
-            data.addProperty("name", name);
-            ok = post("login", data).get("ok").getAsBoolean();
-            c.getAudience().closeDialog();
-        } catch (Exception ignored) {
-            ok = false;
+            if (generation != null) generation.close();
         } finally {
-            dialogs.remove(c);
-            if (!ok) c.disconnect(Component.text("Chank 4 • Проверь ник, код и пароль. После 5 ошибок подожди 2 минуты."));
+            records.close();
         }
-    }
-
-    @EventHandler public void click(PlayerCustomClickEvent e) {
-        if (!SUBMIT.equals(e.getIdentifier())) return;
-        var future = dialogs.get(e.getCommonConnection());
-        var response = e.getDialogResponseView();
-        if (future == null || response == null) return;
-        var data = new JsonObject();
-        data.addProperty("password", Objects.toString(response.getText("password"), ""));
-        data.addProperty("code", Objects.toString(response.getText("code"), ""));
-        future.complete(data);
     }
 
     @EventHandler public void chat(AsyncChatEvent e) {
@@ -215,6 +158,19 @@ public final class Chank extends JavaPlugin implements Listener {
     private void publish() {
         if (sending.get()) return;
         var data = new JsonObject();
+        var build = ServerBuildInfo.buildInfo();
+        var runtime = new JsonObject();
+        runtime.addProperty("minecraft", build.minecraftVersionId());
+        runtime.addProperty("build", build.buildNumber().orElse(-1));
+        runtime.addProperty("java", Runtime.version().feature());
+        data.add("runtime", runtime);
+        if (generation != null) {
+            try {
+                data.add("chunky", generation.snapshot());
+            } catch (RuntimeException | LinkageError ex) {
+                warn("Не удалось прочитать состояние Chunky", ex);
+            }
+        }
         if (deliveryReceipt != null) data.add("receipt", deliveryReceipt);
         var plugins = new JsonObject();
         for (var plugin : Bukkit.getPluginManager().getPlugins())
@@ -222,43 +178,70 @@ public final class Chank extends JavaPlugin implements Listener {
         data.add("enabledPlugins", plugins);
         data.add("rules", rules.snapshot());
         var players = new JsonArray();
-        Bukkit.getOnlinePlayers().forEach(p -> players.add(player(p)));
+        var connected = List.copyOf(Bukkit.getOnlinePlayers());
+        connected.forEach(p -> players.add(player(p)));
         var world = Bukkit.getWorlds().getFirst();
         data.add("players", players);
         data.addProperty("tps", Math.min(20, Bukkit.getTPS()[0]));
+        data.addProperty("mspt", Bukkit.getAverageTickTime());
         data.addProperty("time", world.getTime());
         data.addProperty("weather", world.isThundering() ? "Гроза" : world.hasStorm() ? "Дождь" : "Ясно");
         data.addProperty("spawnX", world.getSpawnLocation().getBlockX());
         data.addProperty("spawnZ", world.getSpawnLocation().getBlockZ());
-        data.add("tiles", atlas.sample(world));
+        boolean generating = data.has("chunky") && data.getAsJsonObject("chunky").get("active").getAsBoolean();
+        data.add("tiles", atlas.sample(world, generating));
         sending.set(true);
         Bukkit.getScheduler().runTaskAsynchronously(this, () -> {
             try {
-                var policy = post("heartbeat", data);
-                var names = new HashSet<String>();
-                policy.getAsJsonArray("muted").forEach(n -> names.add(n.getAsString()));
-                muted = names;
+                var policy = panel.post("heartbeat", data);
                 Bukkit.getScheduler().runTask(this, () -> {
-                    if (policy.has("delivery") && !policy.get("delivery").isJsonNull()) {
-                        var request = policy.getAsJsonObject("delivery");
-                        var receipt = new JsonObject();
-                        receipt.add("id", request.get("id"));
-                        receipt.addProperty("result", giveItem(request, policy.getAsJsonObject("allow")));
-                        deliveryReceipt = receipt;
-                    } else {
-                        deliveryReceipt = null;
-                    }
-                    atlas.sync(policy.getAsJsonArray("pins"));
-                    style.colors = policy.getAsJsonObject("colors");
-                    for (var p : Bukkit.getOnlinePlayers()) {
-                        syncVoice(p);
-                        if (!policy.getAsJsonObject("allow").has(p.getName()))
-                            p.kick(Component.text("Доступ отозван"));
+                    try {
+                        apply(policy, connected);
+                    } finally {
+                        sending.set(false);
                     }
                 });
             } catch (Exception ex) {
-                getLogger().warning("Нет связи с панелью");
-            } finally { sending.set(false); }
+                sending.set(false);
+                if (ex instanceof InterruptedException) Thread.currentThread().interrupt();
+                if (isEnabled()) warn("Нет связи с панелью", ex);
+            }
         });
+    }
+
+    private long nextWarning;
+
+    private synchronized void warn(String message, Throwable ex) {
+        long now = System.nanoTime();
+        if (nextWarning == 0 || now - nextWarning >= 0) {
+            nextWarning = now + 30_000_000_000L;
+            getLogger().warning(message + " (" + ex.getClass().getSimpleName() + ")");
+        }
+    }
+
+    private void apply(JsonObject policy, List<? extends Player> connected) {
+        var names = new HashSet<String>();
+        policy.getAsJsonArray("muted").forEach(n -> names.add(n.getAsString()));
+        muted = Set.copyOf(names);
+        var allow = policy.getAsJsonObject("allow");
+        // A player can register or reconnect while the policy is in flight.
+        // Match the exact session that the panel saw in this heartbeat.
+        for (var p : connected) {
+            if (Bukkit.getPlayer(p.getUniqueId()) != p) continue;
+            if (allow.has(p.getName())) syncVoice(p);
+            else p.kick(Component.text("Доступ отозван"));
+        }
+        style.colors = policy.getAsJsonObject("colors");
+        atlas.sync(policy.getAsJsonArray("pins"));
+        if (generation != null && policy.has("chunky") && policy.get("chunky").isJsonObject())
+            generation.accept(policy.getAsJsonObject("chunky"));
+        deliveryReceipt = null;
+        if (policy.has("delivery") && policy.get("delivery").isJsonObject()) {
+            var request = policy.getAsJsonObject("delivery");
+            var receipt = new JsonObject();
+            receipt.add("id", request.get("id"));
+            receipt.addProperty("result", giveItem(request, allow));
+            deliveryReceipt = receipt;
+        }
     }
 }

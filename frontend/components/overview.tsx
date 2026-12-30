@@ -17,6 +17,7 @@ import {
 } from 'lucide-react'
 import { plural, chunkUnit, number, duration, gameClock, statuses } from '@/lib/api'
 import { landscape } from '@/lib/appearance'
+import { inProgress, generationTitles } from '@/lib/management'
 import { usePanel, Events } from './ui'
 import { Controls, Terminal } from './terminal'
 import { Online } from './players'
@@ -24,9 +25,9 @@ import { AtlasPreview } from './atlas-canvas'
 
 const metrics = [
   { title: 'Игроки', icon: Users, tint: 'var(--success)', unit: '/ 10', key: 3, limit: 10 },
-  { title: 'Процессор', icon: Cpu, tint: '#86b9ed', unit: '%', key: 0, limit: 100 },
-  { title: 'Память', icon: MemoryStick, tint: '#c0a3ff', unit: '/ 6 ГБ', key: 1, limit: 6144 },
-  { title: 'TPS', icon: Activity, tint: '#f6bc80', unit: '/ 20', key: 2, limit: 20 },
+  { title: 'Процессор', icon: Cpu, tint: 'var(--cpu)', unit: '%', key: 0, limit: 100 },
+  { title: 'Память', icon: MemoryStick, tint: 'var(--ram)', unit: '/ 6 ГиБ', key: 1, limit: 6144 },
+  { title: 'TPS', icon: Activity, tint: 'var(--tps)', unit: '/ 20', key: 2, limit: 20 },
 ]
 function Metric({ m }: { m: (typeof metrics)[number] }) {
   const { s } = usePanel()
@@ -41,7 +42,7 @@ function Metric({ m }: { m: (typeof metrics)[number] }) {
   const points = data.map((v, j) => x(j) + ',' + y(v)).join(' ')
   const Icon = m.icon
   return (
-    <section className="card metric" style={{ '--tint': m.tint } as CSSProperties}>
+    <section className="metric" style={{ '--tint': m.tint } as CSSProperties}>
       <div className="metric-name">
         <span>
           <Icon />
@@ -185,17 +186,17 @@ export function Overview() {
           )}
           {s.status === 'sleep' && <span className="uptime">Автозапуск при входе</span>}
         </div>
-        <h2>Chank 4</h2>
+        <h2>{s.motd.name.text}</h2>
         <div className="metadata">
-          <span>
+          <Link href="/versions/">
             <Box />
-            Java {s.versions.Minecraft}
-          </span>
+            Minecraft {s.versions.Minecraft}
+          </Link>
           <b>·</b>
-          <span>
+          <Link href="/versions/">
             <Layers3 />
-            Paper #{s.versions.Paper}
-          </span>
+            Paper №{s.versions.Paper || '—'}
+          </Link>
           <b>·</b>
           <span>
             <Pickaxe />
@@ -205,6 +206,7 @@ export function Overview() {
         <Controls />
         {s.status === 'online' &&
           !s.plan &&
+          !inProgress(s.generation) &&
           !s.connecting &&
           !!s.sleep &&
           !s.players?.length &&
@@ -223,6 +225,22 @@ export function Overview() {
           </div>
         )}
       </section>
+      {(inProgress(s.generation) || s.generation.state === 'paused') && (
+        <Link className="generation-strip" href="/generation/">
+          <Layers3 />
+          <strong>Chunky</strong>
+          {s.generation.external && !s.generation.ownsActive ? (
+            <span>Работает другая задача</span>
+          ) : (
+            <>
+              <span>{generationTitles[s.generation.state]}</span>
+              <progress value={s.generation.percent || 0} max={100} aria-label="Готовность области" />
+              {number(s.generation.percent || 0)}%
+            </>
+          )}
+          <ChevronRight />
+        </Link>
+      )}
       {sleeping ? (
         <RestingStats />
       ) : (

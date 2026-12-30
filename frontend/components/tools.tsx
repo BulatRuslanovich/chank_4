@@ -1,7 +1,7 @@
 'use client'
 import { useState } from 'react'
 import { useUnsaved } from './use-unsaved'
-import { KeyRound, FileCode2, Folder, Settings2, Save } from 'lucide-react'
+import { KeyRound, FileCode2, Folder, RefreshCw, Settings2, Save } from 'lucide-react'
 import { message, settings } from '@/lib/api'
 import { usePanel, Card, Form, Empty } from './ui'
 import { Controls } from './terminal'
@@ -10,6 +10,8 @@ export function Files() {
   const { s, run, notify, pending } = usePanel()
   const [selected, select] = useState(''),
     [original, setOriginal] = useState(''),
+    [revision, setRevision] = useState(''),
+    [error, setError] = useState(''),
     [text, setText] = useState(''),
     [loading, setLoading] = useState(false)
   const dirty = text !== original,
@@ -18,23 +20,27 @@ export function Files() {
   async function open(name: string) {
     if (dirty && !window.confirm('Закрыть файл без сохранения изменений?')) return
     setLoading(true)
+    setError('')
     try {
       const data = await run({ op: 'read', name })
       select(name)
+      setRevision(data.revision || '')
       setOriginal(data.text || '')
       setText(data.text || '')
     } catch (e) {
-      notify(message(e))
+      notify(message(e), 'error')
     } finally {
       setLoading(false)
     }
   }
   async function save() {
     try {
-      await run({ op: 'write', name: selected, text }, 'Файл сохранён')
+      setError('')
+      const data = await run({ op: 'write', name: selected, text, revision }, 'Файл сохранён')
+      setRevision(data.revision || '')
       setOriginal(text)
     } catch (e) {
-      notify(message(e))
+      setError(message(e))
     }
   }
   return (
@@ -44,21 +50,50 @@ export function Files() {
           {s.files.map((name) => (
             <button
               key={name}
+              title={name}
               disabled={loading || pending}
               aria-pressed={name === selected}
               onClick={() => open(name)}
             >
               <FileCode2 />
-              {name}
+              <span>
+                {name.split('/').at(-1)}
+                {name.includes('/') && <small>{name.slice(0, name.lastIndexOf('/'))}</small>}
+              </span>
             </button>
           ))}
-          {!s.files.length && <p>Запусти мир для создания файлов</p>}
+        </div>
+        <div className="mobile-files">
+          <label className="grow">
+            Файл конфигурации
+            <select
+              value={selected}
+              disabled={!s.files.length || loading || pending}
+              onChange={(e) => open(e.target.value)}
+            >
+              <option value="" disabled>
+                Выбери файл
+              </option>
+              {s.files.map((name) => (
+                <option key={name}>{name}</option>
+              ))}
+            </select>
+          </label>
+          <button
+            className="icon"
+            aria-label="Открыть файл заново"
+            title="Открыть файл заново"
+            disabled={!selected || loading || pending}
+            onClick={() => open(selected)}
+          >
+            <RefreshCw />
+          </button>
         </div>
         <div className="stack">
           {selected ? (
             <>
               <div className="row">
-                <strong className="grow mono">
+                <strong className="grow mono" title={selected}>
                   {selected}
                   {dirty ? ' *' : ''}
                 </strong>
@@ -70,18 +105,34 @@ export function Files() {
               <textarea
                 aria-label="Содержимое файла"
                 spellCheck={false}
-                readOnly={!editable || loading}
+                readOnly={!editable || loading || pending}
                 value={text}
-                onChange={(e) => setText(e.target.value)}
+                onChange={(e) => {
+                  setText(e.target.value)
+                  setError('')
+                }}
               />
+              {error && (
+                <p className="error" role="alert">
+                  {error}
+                </p>
+              )}
               <p>
                 {editable
-                  ? 'При сохранении предыдущая версия останется рядом с файлом.'
+                  ? 'Проверим синтаксис YAML и сохраним предыдущую версию в файле .bak.'
                   : 'Для редактирования останови сервер или переведи его в сон.'}
               </p>
             </>
           ) : (
-            <Empty icon={FileCode2} title="Выбери файл слева" />
+            <Empty icon={FileCode2} title={loading ? 'Открываем файл…' : 'Выбери конфигурацию'}>
+              <p>
+                {!s.files.length
+                  ? 'Запусти мир для создания файлов.'
+                  : editable
+                    ? 'Перед записью проверим YAML и сохраним копию.'
+                    : 'Пока мир работает, файлы доступны для чтения.'}
+              </p>
+            </Empty>
           )}
         </div>
       </div>

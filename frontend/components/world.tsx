@@ -246,7 +246,7 @@ function Rules({ data, ready }: { data: RuleBook; ready: boolean }) {
       </section>
       {dirty && (
         <div className="rule-save row">
-          <button className="ghost grow" onClick={() => changeGroup(drafts)} aria-label="Показать правки">
+          <button className="ghost grow" onClick={() => changeGroup(drafts)} title="Показать правки">
             <span>
               {countLabel(editing.length)} · {dimensions[dimension]}
             </span>
@@ -260,7 +260,7 @@ function Rules({ data, ready }: { data: RuleBook; ready: boolean }) {
             <button
               className="primary"
               disabled={pending || !['off', 'sleep', 'error'].includes(s.status)}
-              onClick={() => run({ op: 'start' }).catch((e) => notify(message(e)))}
+              onClick={() => run({ op: 'start' }).catch((e) => notify(message(e), 'error'))}
             >
               Запустить мир
             </button>

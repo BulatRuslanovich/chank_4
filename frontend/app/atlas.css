@@ -57,6 +57,11 @@
   color: #dae6f0;
   text-align: center;
 }
+.atlas .sky-message {
+  top: 72%;
+  font-size: 13px;
+  max-width: 24ch;
+}
 .map-caption {
   color: var(--muted);
   font-size: 12px;
@@ -92,7 +97,7 @@ body:has(.expanded, dialog[open]) {
   gap: 8px;
 }
 .atlas-bar h2 small {
-  color: #a6b8c2;
+  color: var(--muted);
   font-weight: 600;
   letter-spacing: 0;
   border-left: 1px solid var(--edge);
@@ -134,15 +139,15 @@ body:has(.expanded, dialog[open]) {
 .map-tools button {
   border: 0;
   background: none;
-  color: #d4dfeb;
+  color: var(--subtle);
 }
 .map-tools button[aria-pressed='true'] {
   color: var(--accent);
   background: var(--selected);
 }
 .map-tools button:hover {
-  background: #ffffff16;
-  color: white;
+  background: var(--hover);
+  color: var(--ink);
 }
 .map-mode {
   left: 14px;
@@ -162,7 +167,7 @@ body:has(.expanded, dialog[open]) {
   height: 58px;
   font: 11px var(--mono);
   padding-top: 6px;
-  color: #c5d6e5;
+  color: var(--subtle);
   text-align: center;
   pointer-events: none;
 }
@@ -182,7 +187,7 @@ body:has(.expanded, dialog[open]) {
   align-items: center;
   gap: 6px;
   padding: 7px 10px;
-  color: #c1d0dd;
+  color: var(--subtle);
   pointer-events: none;
   font-size: 11px;
 }
@@ -286,7 +291,7 @@ body:has(.expanded, dialog[open]) {
 }
 .picked code {
   overflow-wrap: anywhere;
-  color: #b4c6d9;
+  color: var(--subtle);
   white-space: pre-wrap;
 }
 .picked p {
@@ -330,7 +335,7 @@ body:has(.expanded, dialog[open]) {
   flex: 1;
   min-width: 0;
   text-align: left;
-  color: #e3eaf0;
+  color: var(--ink);
 }
 .landmark button span {
   flex: 1;
@@ -368,7 +373,7 @@ body:has(.expanded, dialog[open]) {
   padding: 15px 5px 0;
 }
 .atlas-hint code {
-  color: #d5dfef;
+  color: var(--subtle);
 }
 .map-key {
   display: flex;
@@ -402,7 +407,7 @@ body:has(.expanded, dialog[open]) {
   flex-direction: column;
   gap: 6px;
   background: var(--field);
-  color: #c2ccdd;
+  color: var(--subtle);
   border-color: var(--border);
   font-size: 12px;
 }
@@ -489,7 +494,12 @@ body:has(.expanded, dialog[open]) {
     height: calc(100dvh - 88px);
   }
   .expanded .atlas-side,
-  .expanded .map-caption {
+  .expanded .atlas .sky-message {
+    top: 72%;
+    font-size: 13px;
+    max-width: 24ch;
+  }
+  .map-caption {
     display: none;
   }
   .map-mode,
@@ -513,7 +523,12 @@ body:has(.expanded, dialog[open]) {
   .atlas-hint {
     padding: 12px;
   }
-  .atlas .map-caption {
+  .atlas .atlas .sky-message {
+    top: 72%;
+    font-size: 13px;
+    max-width: 24ch;
+  }
+  .map-caption {
     margin-top: 0;
     padding: 0 10px;
   }

@@ -1,9 +1,12 @@
 """Serve only build outputs. Next embeds its hydration data in inline scripts."""
 from base64 import b64encode
+from functools import lru_cache
+import gzip
 from hashlib import sha256
 import mimetypes
 import re
 from urllib.parse import unquote
+from pathlib import Path
 
 from store import APP
 
@@ -26,6 +29,10 @@ def build_index(root):
             continue
         key = '/' + file.relative_to(root).as_posix()
         paths[key] = file
+        # Next's static router requests flat segment names even when the export
+        # stores the page below a dynamic segment. Only alias indexed files.
+        if key.endswith('/__PAGE__.txt') and '/__next.' in key:
+            paths[key.removesuffix('/__PAGE__.txt') + '.__PAGE__.txt'] = file
         if key.endswith('/index.html'):
             route = key.removesuffix('index.html')
             paths[route] = file
@@ -35,6 +42,13 @@ def build_index(root):
 
 
 paths = build_index(WEB)
+paths['/server-icon.png'] = Path(__file__).with_name('server-icon.png')
+
+
+@lru_cache(maxsize=64)
+def compressed(content):
+    """Cache only public build output. Never store session responses or private files."""
+    return gzip.compress(content, compresslevel=5, mtime=0)
 
 
 def lookup(path):

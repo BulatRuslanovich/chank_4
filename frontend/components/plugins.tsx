@@ -6,15 +6,15 @@ import { Card, More, usePanel } from './ui'
 import { Controls } from './terminal'
 
 const fabric = 'https://fabricmc.net/use/installer/'
-const mod = 'https://modrinth.com/mod/simple-voice-chat/version/6mgv79ZZ'
-const guide = [
-  'Голосовой чат Chank 4 · Minecraft Java 26.3',
-  '1. Установи Fabric Loader для 26.3 — ' + fabric,
-  '2. Скачай Simple Voice Chat для Fabric и положи JAR в папку mods своего профиля — ' + mod,
-  '3. Запусти профиль Fabric, зайди в мир и нажми V. Выбери микрофон и режим разговора.',
-  'Слышимость — 32 блока, шёпот — 8. Для разговора на расстоянии создай группу.',
-  'Без мода тоже можно играть, но голос слышен только с модом.',
-].join('\n')
+const guide = (version: string, mod: string) =>
+  [
+    'Голосовой чат Chank 4 · Minecraft Java ' + version,
+    '1. Установи Fabric Loader для ' + version + ' — ' + fabric,
+    '2. Скачай Simple Voice Chat для Fabric и положи JAR в папку mods своего профиля — ' + mod,
+    '3. Запусти профиль Fabric, зайди в мир и нажми V. Выбери микрофон и режим разговора.',
+    'Слышимость — 32 блока, шёпот — 8. Для разговора на расстоянии создай группу.',
+    'Без мода тоже можно играть, но голос слышен только с модом.',
+  ].join('\n')
 
 function Toggle({ id }: { id: Exclude<Addon, 'packetevents'> }) {
   const { s, run, pending, notify } = usePanel()
@@ -30,13 +30,13 @@ function Toggle({ id }: { id: Exclude<Addon, 'packetevents'> }) {
       disabled={
         pending ||
         (id === 'CustomDiscs' && !s.addons.voicechat.enabled) ||
-        ['stopping', 'starting', 'backup'].includes(s.status)
+        ['stopping', 'starting', 'backup', 'switching'].includes(s.status)
       }
       onClick={() =>
         run(
           { op: 'addon', name: id, enabled: !enabled },
           launched === !enabled ? 'Изменение отменено' : 'Применится при следующем запуске',
-        ).catch((e) => notify(message(e)))
+        ).catch((e) => notify(message(e), 'error'))
       }
     />
   )
@@ -69,7 +69,12 @@ function PluginState({ id }: { id: Addon }) {
 }
 
 function Voice() {
-  const { notify } = usePanel()
+  const { notify, s } = usePanel()
+  const version = s.versions.Minecraft
+  const mod =
+    version === '26.3'
+      ? 'https://modrinth.com/mod/simple-voice-chat/version/6mgv79ZZ'
+      : 'https://modrinth.com/mod/simple-voice-chat/versions?g=' + version + '&l=fabric'
   return (
     <section className="card addon voice">
       <div className="row">
@@ -93,16 +98,13 @@ function Voice() {
               Fabric Loader <ExternalLink />
             </a>
             <a href={mod} target="_blank" rel="noreferrer">
-              Мод для 26.3 <ExternalLink />
+              Мод для {version} <ExternalLink />
             </a>
             <button
-              onClick={async () =>
-                notify(
-                  (await copy(guide))
-                    ? 'Инструкция для игроков скопирована'
-                    : 'Не удалось скопировать инструкцию',
-                )
-              }
+              onClick={async () => {
+                if (await copy(guide(version, mod))) notify('Инструкция для игроков скопирована')
+                else notify('Не удалось скопировать инструкцию', 'error')
+              }}
             >
               <Copy /> Скопировать инструкцию
             </button>
@@ -183,9 +185,23 @@ export function Plugins() {
       </section>
       <Card icon={Blocks} title="Серверные плагины">
         <div className="line">
+          <div className="grow">
+            <PluginState id="Chunky" />
+            <p>Подготовка области мира с ограничением нагрузки</p>
+          </div>
+          <More href="/generation/">Генерация</More>
+        </div>
+        <div className="line">
+          <div className="grow">
+            <PluginState id="MiniMOTD" />
+            <p>Приветствие и статус в списке серверов</p>
+          </div>
+          <More href="/motd/">Оформить</More>
+        </div>
+        <div className="line">
           <ShieldCheck />
           <div className="grow">
-            <strong>Chank 4 · {s.enabledPlugins?.Chank || '1.6'}</strong>
+            <strong>Chank 4 · {s.enabledPlugins?.Chank || s.versions.Chank}</strong>
             <p>Вход по приглашению, навигация /atlas и статистика игроков</p>
           </div>
           <span className="tag">Обязательный</span>
@@ -206,7 +222,7 @@ export function Plugins() {
               run(
                 { op: 'settings', ...settings(s), skins: !s.skins },
                 'Применится при следующем запуске',
-              ).catch((e) => notify(message(e)))
+              ).catch((e) => notify(message(e), 'error'))
             }
           />
         </div>

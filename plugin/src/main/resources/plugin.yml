@@ -1,7 +1,8 @@
 name: Chank
-version: '1.6'
+version: '1.7'
 main: ru.chank.Chank
-api-version: '26.3'
+api-version: '26.2'
+softdepend: [Chunky, MiniMOTD]
 description: Chank 4 private access and telemetry
 commands:
   chank:

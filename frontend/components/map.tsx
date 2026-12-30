@@ -1,5 +1,7 @@
 'use client'
 import { useEffect, useMemo, useState, type PointerEvent } from 'react'
+import Link from 'next/link'
+import { useSearchParams } from 'next/navigation'
 import {
   Plus,
   Minus,
@@ -37,6 +39,7 @@ const clamp = (zoom: number) => Math.max(0.015, Math.min(32, zoom))
 
 export function WorldMap() {
   const { s, notify, confirm } = usePanel()
+  const params = useSearchParams()
   const { spawn, pins } = s.atlas
   const [view, setView] = useState<View>(iso)
   const [pos, move] = useState<Camera | null>(null)
@@ -70,7 +73,6 @@ export function WorldMap() {
     move({ ...locate(p), zoom: Math.max(camera.zoom, 2) })
   }
   useEffect(() => {
-    const params = new URLSearchParams(location.search)
     const x = Number(params.get('x')),
       z = Number(params.get('z'))
     if (
@@ -83,7 +85,7 @@ export function WorldMap() {
       select(p)
       move({ u: x, v: z, zoom: 2 })
     }
-  }, [])
+  }, [params])
   useEffect(() => {
     if (follow && !tracked) track('')
   }, [follow, tracked])
@@ -174,7 +176,7 @@ export function WorldMap() {
         <div className="row">
           <button
             className="ghost"
-            aria-label="Перейти к координатам"
+            aria-label="Координаты · перейти к точке"
             title="Перейти к координатам"
             onClick={() => showSearch(true)}
           >
@@ -333,6 +335,9 @@ export function WorldMap() {
               <MapPinned />
               Поставить метку
             </button>
+            <Link className="more generate-here" href={'/generation/?x=' + picked.x + '&z=' + picked.z}>
+              <Layers3 /> Генерировать вокруг точки
+            </Link>
           </div>
           <div className="landmarks">
             <h3>

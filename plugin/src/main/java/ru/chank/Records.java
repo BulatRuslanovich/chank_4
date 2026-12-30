@@ -21,6 +21,7 @@ final class Records implements Listener {
     private static final Statistic[] MOVEMENT = Arrays.stream(Statistic.values())
         .filter(stat -> stat.name().endsWith("_ONE_CM")).toArray(Statistic[]::new);
     private final Map<UUID, Entry> entries = new HashMap<>();
+    private final Map<UUID, String> pending = new ConcurrentHashMap<>();
     private final ExecutorService writer = Executors.newSingleThreadExecutor();
     private final Logger log;
     private static final Gson JSON = new Gson();
@@ -54,7 +55,11 @@ final class Records implements Listener {
             var path = ROOT.resolve(id + ".json");
             var data = entries.get(id);
             if (data == null) {
-                data = Files.exists(path) ? JSON.fromJson(Files.readString(path), Entry.class) : new Entry();
+                // A fast reconnect can race the previous asynchronous flush.
+                var latest = pending.get(id);
+                if (latest == null && Files.exists(path)) latest = Files.readString(path);
+                data = latest == null ? new Entry() : JSON.fromJson(latest, Entry.class);
+                if (data == null) throw new IOException("Empty profile");
                 // Include blocks mined before this plugin was installed.
                 var stats = Path.of("world", "players", "stats", id + ".json");
                 if (Files.exists(stats)) {
@@ -103,7 +108,10 @@ final class Records implements Listener {
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
-    public void leave(PlayerQuitEvent e) { sample(e.getPlayer()); }
+    public void leave(PlayerQuitEvent e) {
+        sample(e.getPlayer());
+        entries.remove(e.getPlayer().getUniqueId());
+    }
 
     void flush() { Bukkit.getOnlinePlayers().forEach(this::sample); }
 
@@ -124,14 +132,21 @@ final class Records implements Listener {
         var textures = p.getPlayerProfile().getTextures();
         data.skin = textures.getSkin() == null ? null : textures.getSkin().getPath();
         data.slim = textures.getSkinModel().name().equals("SLIM");
-        var target = ROOT.resolve(p.getUniqueId() + ".json");
+        var id = p.getUniqueId();
+        var target = ROOT.resolve(id + ".json");
         var snapshot = JSON.toJson(data);
+        pending.put(id, snapshot);
         writer.execute(() -> {
             try {
                 Files.createDirectories(ROOT);
-                var tmp = target.resolveSibling(target.getFileName() + ".tmp");
-                Files.writeString(tmp, snapshot);
-                Files.move(tmp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+                var tmp = Files.createTempFile(ROOT, ".record-", ".tmp");
+                try {
+                    Files.writeString(tmp, snapshot);
+                    Files.move(tmp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+                    pending.remove(id, snapshot);
+                } finally {
+                    Files.deleteIfExists(tmp);
+                }
             } catch (IOException ex) {
                 log.log(Level.WARNING, "Cannot save " + target, ex);
             }

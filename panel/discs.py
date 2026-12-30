@@ -125,6 +125,6 @@ class Discs:
         if key not in tracks or path.is_symlink():
             raise ValueError('Пластинка не найдена')
         track = tracks.pop(key)
-        path.unlink(missing_ok=True)
         write(self.index, json.dumps(tracks, ensure_ascii=False))
+        path.unlink(missing_ok=True)
         self.store.event('Удалена пластинка · ' + track['title'])

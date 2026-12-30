@@ -49,7 +49,7 @@ export function EditPin({ p, edit, close }: { p: Point; edit?: Pin; close: () =>
             required
             maxLength={32}
             defaultValue={edit?.name}
-            autoFocus
+            data-initial-focus
           />
         </label>
         <div className="pin-kinds">
@@ -98,7 +98,7 @@ export function GoTo({ go, close }: { go: (p: Point) => void; close: () => void 
       >
         <div className="row">
           <label>
-            X<input autoFocus name="x" {...range} />
+            X<input data-initial-focus name="x" {...range} />
           </label>
           <label>
             Z<input name="z" {...range} />

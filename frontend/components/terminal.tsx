@@ -4,6 +4,7 @@ import { Moon, Power, RotateCw, Play, SquareTerminal, Pause, Search } from 'luci
 import { CommandLine } from './command-line'
 import { Card, usePanel, More } from './ui'
 import { message } from '@/lib/api'
+import { inProgress } from '@/lib/management'
 
 export function Controls() {
   const { s, run, confirm, pending, notify } = usePanel()
@@ -15,7 +16,7 @@ export function Controls() {
         <button
           className="primary"
           disabled={pending || !!s.plan}
-          onClick={() => run({ op: 'start' }).catch((e) => notify(message(e)))}
+          onClick={() => run({ op: 'start' }).catch((e) => notify(message(e), 'error'))}
         >
           <Play />
           Запустить
@@ -25,7 +26,8 @@ export function Controls() {
         <>
           <button
             className="primary"
-            disabled={pending || !!s.plan}
+            disabled={pending || !!s.plan || inProgress(s.generation)}
+            title={inProgress(s.generation) ? 'Приостанови генерацию мира' : undefined}
             onClick={() =>
               confirm({
                 action: { op: 'restart' },
@@ -39,11 +41,15 @@ export function Controls() {
             Перезапустить
           </button>
           <button
-            disabled={pending || !!s.players?.length || !!s.connecting || !!s.plan}
+            disabled={
+              pending || !!s.players?.length || !!s.connecting || !!s.plan || inProgress(s.generation)
+            }
             title={
-              s.players?.length || s.connecting
-                ? 'Дождись выхода игроков'
-                : 'Усыпить до следующего подключения'
+              inProgress(s.generation)
+                ? 'Приостанови генерацию мира'
+                : s.players?.length || s.connecting
+                  ? 'Дождись выхода игроков'
+                  : 'Усыпить до следующего подключения'
             }
             onClick={() =>
               confirm({
@@ -113,7 +119,12 @@ export function Terminal({ mini = false, readOnly = false }: { mini?: boolean; r
         <div className="bar">
           <label className="find">
             <Search />
-            <input placeholder="Поиск в логе" value={query} onChange={(e) => filter(e.target.value)} />
+            <input
+              aria-label="Поиск в журнале консоли"
+              placeholder="Поиск в журнале"
+              value={query}
+              onChange={(e) => filter(e.target.value)}
+            />
           </label>
           <button
             onClick={() => {

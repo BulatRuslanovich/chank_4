@@ -154,13 +154,18 @@
     font-size: 22px;
   }
   .mobile-links nav {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     padding: 0;
   }
   .mobile-links nav h3 {
-    margin-top: 11px;
+    display: none;
   }
   .mobile-links nav a {
-    padding: 9px 13px;
+    padding: 9px 6px;
+    min-height: 48px;
+    gap: 7px;
+    font-size: 13px;
   }
   .mobile-links .profile {
     margin: 12px 0 0;
@@ -173,9 +178,7 @@
   .bar {
     flex-wrap: wrap;
   }
-  .stats {
-    gap: 12px;
-  }
+
   .overview-grid {
     grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
   }
@@ -239,7 +242,7 @@
     --gap: 13px;
   }
   body {
-    font-size: 13px;
+    font-size: 14px;
   }
   header {
     height: 63px;
@@ -270,34 +273,35 @@
     height: 19px;
   }
   .login {
-    min-height: 100svh;
-    padding: 140px 26px 84px;
-    justify-content: center;
-    align-items: center;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    padding-bottom: 40px;
+  }
+  .login::before {
+    height: clamp(190px, 36svh, 390px);
     background:
-      linear-gradient(0deg, var(--bg) 0%, var(--bg) 48%, transparent 82%, #09091188),
-      var(--cover) 78% top / auto max(53svh, 275px) no-repeat,
-      var(--bg);
+      linear-gradient(180deg, #0d1e2c99, transparent 56%),
+      var(--cover) 67% 55% / cover;
   }
   .login h1 {
-    font-size: 34px;
-    margin: 9px 0 22px;
+    font-size: 28px;
   }
   .login .brand {
     font-size: 21px;
-    left: 18px;
-    top: 18px;
-    text-shadow: 0 1px 5px #000;
+    color: white;
+    left: 20px;
+    top: 19px;
   }
   .login .brand img {
     width: 28px;
   }
   .login-inner {
-    width: min(100%, 390px);
-    margin-top: 20svh;
+    width: min(calc(100% - 44px), 390px);
+    margin: 36px 0;
   }
   .login-foot {
-    bottom: 26px;
+    position: static;
   }
   input,
   select,
@@ -315,7 +319,13 @@
   }
   .stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
+    gap: 0;
+  }
+  .metric:nth-child(3) {
+    border-left: 0;
+  }
+  .metric:nth-child(n + 3) {
+    border-top: 1px solid var(--border);
   }
   .card:not(.atlas, .resting) {
     padding: 15px;
@@ -343,7 +353,7 @@
   .hero h2 {
     font-size: 36px;
     text-shadow: 0 2px 12px #08071866;
-    letter-spacing: -1.6px;
+    letter-spacing: -0.01em;
   }
   .hero .controls {
     margin-top: 17px;
@@ -390,7 +400,7 @@
     padding: 6px 8px;
     gap: 5px;
   }
-  .stats .card.metric {
+  .stats .metric {
     --inset: 14px;
     padding: 13px var(--inset) 0;
     min-height: 107px;
@@ -488,16 +498,20 @@
     font-size: 11px;
   }
   .file-list {
-    display: flex;
-    overflow: auto;
-    gap: 6px;
+    display: none;
   }
-  .file-list button {
-    background: var(--field);
-    font-size: 12px;
-    width: auto;
-    word-break: normal;
-    white-space: nowrap;
+  .mobile-files {
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+    min-width: 0;
+  }
+  .mobile-files .icon {
+    min-height: 46px;
+    min-width: 44px;
+  }
+  .mobile-files select {
+    text-overflow: ellipsis;
   }
   .files .stack > .row {
     flex-wrap: wrap;
@@ -638,7 +652,7 @@
     font-size: 12px;
     gap: 6px;
   }
-  .stats .card.metric {
+  .stats .metric {
     --inset: 11px;
   }
   .hero .uptime {

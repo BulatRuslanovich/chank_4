@@ -51,7 +51,7 @@
   color: var(--error);
 }
 .addon-state .queued {
-  color: #ffda84;
+  color: var(--notice);
 }
 .addon-commands {
   margin-top: auto;

@@ -4,7 +4,7 @@ ENV NEXT_TELEMETRY_DISABLED=1
 COPY frontend/package*.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
 COPY frontend/ ./
-RUN npm test && npm run build
+RUN npm test && npm run build && npm run check
 
 FROM maven:3.9-eclipse-temurin-25 AS plugin
 WORKDIR /build
@@ -12,17 +12,19 @@ COPY plugin/ .
 RUN --mount=type=cache,target=/root/.m2 mvn -B -ntp package
 
 FROM eclipse-temurin:25-jre-noble
-RUN apt-get update && apt-get install -y --no-install-recommends python3 ca-certificates && rm -rf /var/lib/apt/lists/*
+RUN apt-get -o Acquire::Retries=4 update && apt-get -o Acquire::Retries=4 install -y --no-install-recommends \
+    python3 ca-certificates sox libsox-fmt-mp3 python3-mutagen python3-yaml && rm -rf /var/lib/apt/lists/* \
+    && install -d -o 1000 -g 1000 -m 700 /state
 WORKDIR /app
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 COPY fetch.py .
+COPY panel/paper.py panel/
 RUN python3 fetch.py
 
 COPY bundle.py .
 COPY panel/addons.py panel/addons.json panel/
 COPY presets/ presets/
 RUN python3 bundle.py
-RUN apt-get -o Acquire::Retries=4 update && apt-get -o Acquire::Retries=4 install -y --no-install-recommends sox libsox-fmt-mp3 python3-mutagen && rm -rf /var/lib/apt/lists/*
 
 COPY --from=plugin /build/target/chank.jar /app/Chank.jar
 COPY panel/ panel/

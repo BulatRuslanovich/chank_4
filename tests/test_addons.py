@@ -9,9 +9,39 @@ from unittest.mock import patch
 
 import addons
 import voice
+from links import make_link
 
 
 class AddonTests(unittest.TestCase):
+    def test_reuse_identical_jars_and_replace_modified_bytes_without_following_links(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source, dest = root / 'source.jar', root / 'live.jar'
+            source.write_bytes(b'plugin')
+            old = root / 'unrelated'
+            old.write_bytes(b'preserve this')
+            make_link(self, root / 'live.jar.new', old)
+            addons.copy(source, dest)
+            self.assertEqual(old.read_bytes(), b'preserve this')
+            with patch('addons.tempfile.NamedTemporaryFile', side_effect=AssertionError):
+                addons.copy(source, dest)
+            dest.write_bytes(b'broken')
+            addons.copy(source, dest)
+            self.assertEqual(dest.read_bytes(), b'plugin')
+            with self.assertRaisesRegex(ValueError, 'ссылка'):
+                addons.directory(root, 'live.jar.new')
+
+    def test_copy_failure_preserves_working_jar(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source, dest = root / 'source.jar', root / 'live.jar'
+            source.write_bytes(b'new')
+            dest.write_bytes(b'original')
+            with patch('addons.shutil.copyfileobj', side_effect=OSError), self.assertRaises(OSError):
+                addons.copy(source, dest)
+            self.assertEqual(dest.read_bytes(), b'original')
+            self.assertEqual(set(root.iterdir()), {source, dest})
+
     def test_only_manage_bundled_jars_and_preserve_edited_presets(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

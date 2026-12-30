@@ -1,74 +1,36 @@
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="frontend/public/valley.png">
-  <img src="frontend/public/aurora.webp" width="100%" alt="Дом на берегу озера в долине Chank 4">
-</picture>
+# Chank 4
 
-<h1 align="center"><img src="frontend/public/logo.svg" height="30" alt=""> Chank 4</h1>
+Private Minecraft Java server with a Russian-language admin panel. Up to 10 players.
 
-<p align="center">
-  <strong>Minecraft Java Edition 26.3</strong> · Приватное&nbsp;выживание · До&nbsp;10&nbsp;игроков
-</p>
-
-<p align="center">
-  <a href="#панель-управления"><strong>Панель</strong></a> ·
-  <a href="docs/panel.md">Руководство</a> ·
-  <a href="docs/server.md">Установка&nbsp;и&nbsp;копии</a> ·
-  <a href="docs/development.md">Разработка</a>
-</p>
-
-## Первый вход
-
-1. **Передай администратору ник** с учётом регистра. Код приглашения действует 24 часа.
-2. **Добавь сервер** по адресу из приглашения. Подойдёт обычный клиент без модов.
-3. **Введи код и придумай пароль** из 8–64 знаков. При следующих входах нужен только пароль.
-
-Если мир спит, первое подключение его разбудит. При тайм-ауте зайди ещё раз.
-
-> **Используй отдельный игровой пароль.** Код и пароль видны на экране и передаются без шифрования.
-
-<details>
-<summary><strong>Как включить голосовой чат</strong></summary>
-
-1. Установи [Fabric Loader для Java 26.3](https://fabricmc.net/use/installer/).
-2. Скачай [Simple Voice Chat 2.6.28 для Fabric](https://modrinth.com/mod/simple-voice-chat/version/6mgv79ZZ) и положи JAR в папку `mods` выбранного профиля.
-3. Запусти профиль Fabric, зайди в мир и нажми <kbd>V</kbd>. Выбери микрофон и режим разговора.
-
-Обычный голос слышно на **32 блока**, шёпот — на **8**. На большом расстоянии создай группу. Встроенная запись отключена.
-
-Чтобы услышать [свои пластинки](docs/panel.md#пластинки), подключись к голосовому чату и вставь пластинку в проигрыватель. По умолчанию её слышно в радиусе **16 блоков**.
-
-[Инструкция Simple Voice Chat](https://modrepo.de/minecraft/voicechat/wiki/installation)
-
-</details>
-
-<details>
-<summary><strong>Команды и клавиши в игре</strong></summary>
-
-| Ввод | Что произойдёт |
+| Component | Support |
 | --- | --- |
-| <kbd>Tab</kbd> | Откроется список игроков с пингом, измерением и TPS |
-| `/chank` | Откроется меню с личной статистикой и подсказками по плагинам |
-| `/atlas` | Выбери общую метку в чате. Стрелка укажет путь в Верхнем мире |
-| `/atlas stop` | Указатель исчезнет |
-| `/sit` · `/lay` · `/crawl` | Сесть, лечь или ползти, если включён [GSit](https://modrinth.com/plugin/gsit) |
+| Server | Paper 26.2 and 26.3, Java 25 |
+| Admin panel | Local HTTP or HTTPS through Caddy |
+| World | Idle sleep, scheduled maintenance, ZIP backups, Chunky |
+| Server list | MiniMOTD with separate online and sleeping messages |
 
-Для [картины](docs/panel.md#картины) размести на стене прямоугольник пустых рамок. Возьми выданную картину и нажми правой кнопкой на верхнюю левую рамку.
+## New installation
 
-Чтобы сесть на ступеньку, нажми на неё пустой рукой. Чтобы встать, нажми <kbd>Shift</kbd>. Лежание не засчитывается как сон.
+Use Docker Compose on Linux. The build and first launch need internet access. Match `CHANK_UID` and `CHANK_GID` to the owner of `state/` (default 1000).
 
-</details>
+```sh
+mkdir -m 700 state
+cp -n .env.example .env
+```
 
-## Панель управления
+Set `EULA=true` in `.env` only after accepting the [Minecraft EULA](https://aka.ms/MinecraftEULA).
 
-На сервере открой [локальную панель](http://127.0.0.1:8414/). Для доступа с других устройств выбери [домашнюю сеть или HTTPS](docs/server.md#сеть). Нажми на адрес игры в шапке и отправь его другу вместе с кодом.
+```sh
+docker compose up -d --build --wait
+cat state/first-login.txt
+```
 
-[Приглашения](docs/panel.md#приглашения) · [Консоль](docs/panel.md#консоль) · [Пластинки](docs/panel.md#пластинки) · [Картины](docs/panel.md#картины) · [Копии мира](docs/server.md#резервные-копии)
+Open [the panel](http://127.0.0.1:8414/), [sign in](login.png) and change the admin password. Invite players by exact username.
 
-| [Карта мира](docs/panel.md#карта-мира) | [Правила игры](docs/panel.md#правила-игры) |
-| :---: | :---: |
-| [![Карта в 3D с метками дома, рудника и портала](docs/map.webp)](docs/map.webp) | [![Редактор правил Верхнего мира](docs/world.png)](docs/world.png) |
-| Личные метки и маршруты через `/atlas` | 58 правил для трёх измерений |
+Existing installation — back up [all state](docs/server.md#backups) before replacing the image. Keep the existing `.env`.
 
-**Быстрый поиск** · <kbd>Ctrl</kbd> + <kbd>K</kbd> открывает список разделов.
+**Offline mode.** Game credentials are sent in plaintext. Use a unique game password. Use HTTPS or an SSH tunnel for remote administration.
 
-**[Автодополнение](docs/panel.md#консоль)** · Набери `gamerule инв` в консоли и нажми <kbd>Tab</kbd> — появится `gamerule keep_inventory`.
+[Panel](docs/panel.md) · [Operations](docs/server.md) · [Development](docs/development.md) · [Test environment](qa/README.md) · [Verification](docs/revision.md)
+
+[![Chank 4 dashboard](overview.png)](docs/panel.md)

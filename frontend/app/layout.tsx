@@ -1,6 +1,8 @@
 import type { Metadata } from 'next'
 import type { ReactNode } from 'react'
 import '@fontsource-variable/onest'
+import '@fontsource-variable/golos-text'
+import '@fontsource-variable/unbounded'
 import '@fontsource-variable/inter'
 import '@fontsource-variable/jetbrains-mono'
 import './appearance.css'
@@ -13,6 +15,8 @@ import './adaptive.css'
 import './world.css'
 import './console.css'
 import './operations.css'
+import './management.css'
+import './daylight.css'
 import { Shell } from '@/components/shell'
 
 export const metadata: Metadata = {

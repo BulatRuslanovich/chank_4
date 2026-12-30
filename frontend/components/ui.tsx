@@ -1,9 +1,12 @@
 'use client'
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import {
   X,
   LoaderCircle,
   ChevronRight,
+  ChevronLeft,
+  Boxes,
+  Paintbrush,
   History,
   ShieldCheck,
   Terminal,
@@ -13,6 +16,7 @@ import {
   Moon,
   HardDrive,
   Settings2,
+  FileUp,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import Link from 'next/link'
@@ -21,11 +25,11 @@ import { clock, message, type Server, type Action } from '@/lib/api'
 export type Confirm = { title: string; detail: string; label: string; action: Action; danger?: boolean }
 export type Panel = {
   s: Server
-  run: (action: Action, note?: string) => Promise<{ code?: string; text?: string }>
+  run: (action: Action, note?: string) => Promise<{ code?: string; text?: string; revision?: string }>
   commandHistory: string[]
   rememberCommand: (text: string) => void
   pending: boolean
-  notify: (text: string) => void
+  notify: (text: string, kind?: 'error') => void
   confirm: (params: Confirm) => void
   logout: () => Promise<void>
 }
@@ -69,6 +73,40 @@ export function More({ href, children }: { href: string; children: ReactNode }) 
     </Link>
   )
 }
+export function FilePicker({
+  label,
+  accept,
+  disabled,
+  onSelect,
+}: {
+  label: string
+  accept: string
+  disabled: boolean
+  onSelect: (file?: File) => void
+}) {
+  const [filename, setFilename] = useState('')
+  return (
+    <label>
+      {label}
+      <span className="file-picker">
+        <FileUp aria-hidden="true" />
+        <span aria-hidden="true">{filename || 'Выбрать файл'}</span>
+        <input
+          type="file"
+          name="file"
+          required
+          accept={accept}
+          disabled={disabled}
+          onChange={(event) => {
+            const file = event.target.files?.[0]
+            setFilename(file?.name || '')
+            onSelect(file)
+          }}
+        />
+      </span>
+    </label>
+  )
+}
 export function Modal({
   title,
   children,
@@ -81,14 +119,18 @@ export function Modal({
   wide?: boolean
 }) {
   const ref = useRef<HTMLDialogElement>(null)
+  const labelId = useId()
   useEffect(() => {
     const el = ref.current!
     el.showModal()
+    // React mounts children while the native dialog is still hidden.
+    el.querySelector<HTMLElement>('[data-initial-focus]')?.focus()
     return () => el.close()
   }, [])
   return (
     <dialog
       ref={ref}
+      aria-labelledby={labelId}
       className={wide ? 'roomy' : ''}
       onCancel={(e) => {
         e.preventDefault()
@@ -96,7 +138,7 @@ export function Modal({
       }}
     >
       <div className="modal-title">
-        <h2>{title}</h2>
+        <h2 id={labelId}>{title}</h2>
         <button className="icon ghost" type="button" aria-label="Закрыть" onClick={close}>
           <X />
         </button>
@@ -187,10 +229,12 @@ export function Face({ name }: { name: string }) {
 }
 
 function eventIcon(message: string) {
+  if (message.startsWith('Chunky')) return Boxes
+  if (message.includes('описание сервера')) return Paintbrush
   if (message.startsWith('Метка')) return MapPin
   if (message === 'Сон') return Moon
   if (message.startsWith('Консоль')) return Terminal
-  if (message.includes('копия') || message.startsWith('Восстановление')) return HardDrive
+  if (message.includes('копи') || message.startsWith('Восстановление')) return HardDrive
   if (message.includes('Paper')) return Box
   if (message.includes('настройки')) return Settings2
   if (message.startsWith('Приглашение')) return UserPlus
@@ -200,9 +244,12 @@ function eventIcon(message: string) {
 export function Events({ short = false }: { short?: boolean }) {
   const { s } = usePanel(),
     [search, setSearch] = useState('')
-  const rows = s.audit
-    .filter(([, text]) => text.toLowerCase().includes(search.toLowerCase()))
-    .slice(0, short ? 5 : 300)
+  const [offset, setOffset] = useState(0)
+  const query = search.trim().toLowerCase()
+  const matches = s.audit.filter(([, text]) => text.toLowerCase().includes(query))
+  const size = short ? 5 : 15
+  const start = offset < matches.length ? offset : 0
+  const rows = matches.slice(start, start + size)
   return (
     <Card
       icon={History}
@@ -216,11 +263,38 @@ export function Events({ short = false }: { short?: boolean }) {
             aria-label="Поиск по журналу"
             placeholder="Поиск по журналу"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            type="search"
+            onChange={(e) => {
+              setSearch(e.target.value)
+              setOffset(0)
+            }}
           />
         )
       }
     >
+      {!short && matches.length > size && (
+        <div className="row event-pages">
+          <span className="grow" role="status">
+            {start + 1}–{start + rows.length} из {matches.length}
+          </span>
+          <button
+            className="icon"
+            aria-label="Более новые действия"
+            disabled={!start}
+            onClick={() => setOffset(start - size)}
+          >
+            <ChevronLeft />
+          </button>
+          <button
+            className="icon"
+            aria-label="Более ранние действия"
+            disabled={start + size >= matches.length}
+            onClick={() => setOffset(start + size)}
+          >
+            <ChevronRight />
+          </button>
+        </div>
+      )}
       {rows.map(([t, msg], i) => {
         const Icon = eventIcon(msg)
         return (
@@ -231,7 +305,7 @@ export function Events({ short = false }: { short?: boolean }) {
           </div>
         )
       })}
-      {!rows.length && <p>Записей нет</p>}
+      {!rows.length && <p>{query ? 'По этому запросу ничего не найдено.' : 'Записей нет'}</p>}
     </Card>
   )
 }

@@ -1,7 +1,8 @@
 """A status ping never starts Paper. Only an allowlisted Login Start may wake it."""
 from io import BytesIO
 from base64 import b64encode
-from pathlib import Path
+import motd
+from paper import DEFAULT, RELEASES
 import json
 import select
 import socket
@@ -10,20 +11,15 @@ import threading
 import time
 from store import LOCK, NAME
 
-GAME_VERSION = '26.3'
-PROTOCOL = 777
-ICON = 'data:image/png;base64,' + b64encode(Path(__file__).with_name('server-icon.png').read_bytes()).decode()
+GAME_VERSION = DEFAULT
+PROTOCOL = RELEASES[DEFAULT]['protocol']
+ICON = 'data:image/png;base64,' + b64encode(motd.ICON_PATH.read_bytes()).decode()
 
 
-def listing(status, online):
-    detail = {'sleep': 'Спит • подключись для запуска', 'online': 'Мир открыт • заходи в игру',
-              'starting': 'Идёт загрузка мира', 'backup': 'Сохранение мира',
-              'stopping': 'Остановка мира'}.get(status, 'Мир недоступен')
-    return {'version': {'name': GAME_VERSION, 'protocol': PROTOCOL},
+def listing(status, online, config=motd.DEFAULT, version=GAME_VERSION):
+    return {'version': {'name': version, 'protocol': RELEASES[version]['protocol']},
             'players': {'max': 10, 'online': online}, 'favicon': ICON,
-            'description': {'text': '◆  Chank 4', 'color': '#92efb4', 'bold': True, 'extra': [
-                {'text': '   •   Выживание   /   ' + GAME_VERSION + '\n', 'color': '#e3ecf7', 'bold': False},
-                {'text': detail, 'color': '#a6b6c8', 'bold': False}]}}
+            'description': motd.description(config, status)}
 
 
 def number(n):
@@ -63,6 +59,34 @@ def reply(s, obj):
     s.sendall(pack(b'\0' + pack(json.dumps(obj, ensure_ascii=False).encode())))
 
 
+def reserve(game, sock, protocol, name):
+    """Reserve a login under the lifecycle lock. Send client replies after releasing it."""
+    with LOCK:
+        version = game.versions['Minecraft']
+        if protocol != RELEASES[version]['protocol']:
+            return f'Chank 4 • Нужна Minecraft Java {version}'
+        if not game.store.allowed(name):
+            return 'Chank 4 • Нет доступа. Проверь ник и срок приглашения.'
+        if game.closing or name in game.peers:
+            return 'Сервер или ник занят. Попробуй позже.'
+        if game.status() == 'sleep':
+            try:
+                game.start()
+            except (ValueError, OSError) as exc:
+                game.fault = (str(exc) if isinstance(exc, ValueError)
+                              else 'Ошибка запуска Paper. Проверь хранилище и журнал сервера')
+                try:
+                    game.store.event('Запуск заблокирован · ' + game.fault)
+                except OSError as write_error:
+                    print('Wake:', write_error)
+                return 'Chank 4 • Мир не запустился. Подробности доступны администратору в панели.'
+        if game.status() not in ('online', 'starting'):
+            return 'Сервер или ник занят. Попробуй позже.'
+        game.peers[name] = sock
+        game.active = time.monotonic()
+        return ''
+
+
 class Gate(socketserver.BaseRequestHandler):
     def handle(self):
         try:
@@ -89,13 +113,15 @@ class Gate(socketserver.BaseRequestHandler):
                 with LOCK:
                     online = len(game.snapshot.get('players', []))
                     state = game.status()
-                reply(sock, listing(state, online))
+                    version = game.versions['Minecraft']
+                    config = game.cfg.get('motd', motd.DEFAULT)
+                reply(sock, listing(state, online, config, version))
                 ping = packet(stream)
                 if len(ping) == 9 and ping[0] == 1:
                     sock.sendall(pack(ping))
                 return
-            if intent != 2 or protocol != PROTOCOL:
-                return reply(sock, {'text':f'Chank 4 • Нужна Java {GAME_VERSION}'})
+            if intent != 2:
+                return
             login = packet(stream)
             data = BytesIO(login)
             if integer(data) != 0:
@@ -103,25 +129,19 @@ class Gate(socketserver.BaseRequestHandler):
             name = packet(data).decode('ascii')
             if not NAME.fullmatch(name) or len(data.read()) != 16:
                 return
-        with LOCK:
-            if not game.store.allowed(name):
-                return reply(sock, {'text':'Chank 4 • Нет доступа. Проверь ник и срок приглашения.'})
-            if game.status() == 'sleep':
-                game.start()
-            if game.status() not in ('online','starting') or name in game.peers:
-                return reply(sock, {'text':'Сервер или ник занят. Попробуй позже.'})
-            game.peers[name] = sock
-            game.active = time.monotonic()
+        if reason := reserve(game, sock, protocol, name):
+            return reply(sock, {'text': reason})
         try:
             for _ in range(195):
                 if game.status() != 'starting':
                     break
                 time.sleep(.2)
             with LOCK:
-                if game.status() != 'online' or not game.store.allowed(name):
-                    return reply(sock, {'text':'Chank 4 • Мир загружается. Подключись ещё раз.'})
+                ready = game.status() == 'online' and not game.closing and game.store.allowed(name)
+            if not ready:
+                return reply(sock, {'text':'Chank 4 • Мир пока недоступен. Подключись ещё раз.'})
             # Rebuild the handshake with a fixed local address and no forwarded data.
-            local = b'\0' + number(PROTOCOL) + pack(b'localhost') + (25566).to_bytes(2,'big') + b'\x02'
+            local = b'\0' + number(protocol) + pack(b'localhost') + (25566).to_bytes(2,'big') + b'\x02'
             with socket.create_connection(('127.0.0.1',25566), timeout=5) as paper:
                 paper.sendall(pack(local)+pack(login))
                 for s in (sock,paper):

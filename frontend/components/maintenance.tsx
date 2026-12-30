@@ -45,7 +45,9 @@ function Scheduled({ plan }: { plan: Plan }) {
       {plan.remaining !== null && <Countdown seconds={plan.remaining} />}
       <button
         disabled={pending || !!s.phase}
-        onClick={() => run({ op: 'cancel', id: plan.id }, 'Задача отменена').catch((e) => notify(message(e)))}
+        onClick={() =>
+          run({ op: 'cancel', id: plan.id }, 'Задача отменена').catch((e) => notify(message(e), 'error'))
+        }
       >
         Отменить
       </button>

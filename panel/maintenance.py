@@ -44,7 +44,9 @@ class Plan:
             end = self.empty_since + QUIET
         else:
             return None
-        return max(0, math.ceil(end - now))
+        # A monotonic float plus an integer can cross an exponent boundary.
+        # Drop sub-microsecond rounding noise before computing whole seconds.
+        return max(0, math.ceil(round(end - now, 6)))
 
     def view(self, now):
         return dict(id=self.id, action=self.action, delay=self.delay, remaining=self.remaining(now))

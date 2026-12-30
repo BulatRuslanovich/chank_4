@@ -213,7 +213,7 @@ export function Statistics({
                       style={{ background: color }}
                       onClick={() =>
                         run({ op: 'color', name, color }, 'Цвет ника обновлён').catch((e) =>
-                          notify(message(e)),
+                          notify(message(e), 'error'),
                         )
                       }
                     >

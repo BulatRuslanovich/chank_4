@@ -1,7 +1,9 @@
 import gzip
 import json
 import assets
+import configuration
 import addons
+import motd
 import profiles
 import paintings
 import re
@@ -14,22 +16,28 @@ import threading
 import time
 import voice
 from http.cookies import CookieError, SimpleCookie
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from urllib.parse import quote, unquote
 
 from store import GAME, ROOT, LOCK, digest, matches, write
-from game import Game, CONFIGS, archives, find_archive
+from game import Game, archives, find_archive
 from proxy import Proxy, Gate
-from lan import LAN, GAME_DOMAIN, PANEL_DOMAIN, LOCAL_HOSTS, LanPanel, LanProxy
+from lan import LAN, GAME_PORT, GAME_DOMAIN, PANEL_DOMAIN, LOCAL_HOSTS, HttpPanel, LanPanel, LanProxy
 
 sessions = {}
 failures = {False: [], True: []}
+login_slots = {False: threading.Lock(), True: threading.Lock()}
 local_key = secrets.token_hex(32)
 done = threading.Event()
+SESSION_VIEWS = {'/api/session?view=' + v: v for v in ('compact', 'home', 'console', 'moderation')}
 
 
 def action(d):
     op = d['op']
+    if game.closing:
+        raise ValueError('Панель останавливается')
+    if game.job == 'switching':
+        raise ValueError('Дождись завершения смены версии')
     name = d.get('name', '')
     store = game.store
     if op in ('invite','reset','remove','mute','unmute','ban','unban'):
@@ -50,6 +58,21 @@ def action(d):
         store.event('Цвет ника · ' + name)
     elif op == 'start':
         game.start()
+    elif op == 'generation':
+        game.generation.control(game, d)
+    elif op == 'paper':
+        game.paper.command(game, d)
+    elif op == 'motd':
+        if game.closing or game.job or game.status() in ('starting', 'stale'):
+            raise ValueError('Дождись готовности сервера')
+        config = motd.validate(d['config'])
+        if d.get('previous') != game.cfg.get('motd', motd.DEFAULT):
+            raise ValueError('Описание изменено в другой вкладке. Скопируй правки и сбрось черновик')
+        motd.install(GAME / 'plugins', config)
+        game.cfg['motd'] = config
+        store.event('Обновлено описание сервера')
+        if game.status() == 'online' and 'MiniMOTD' in game.snapshot.get('enabledPlugins', {}):
+            game.send('minimotd reload')
     elif op == 'schedule':
         game.schedule(d['action'], d['delay'])
     elif op == 'cancel':
@@ -59,10 +82,10 @@ def action(d):
     elif op in ('off','sleep','backup','restore','restart'):
         game.task(op, name)
     elif op == 'command':
-        command = d['text'].strip().lstrip('/')
+        command = d['text'].strip().lstrip('/').strip()
         if game.status() != 'online':
             raise ValueError('Сначала запусти сервер')
-        if command.split(' ')[0].lower().split(':')[-1] in ('stop','reload','restart'):
+        if not command or command.split()[0].lower().split(':')[-1] in ('stop','reload','restart','chunky','minimotd'):
             raise ValueError('Используй кнопки управления сервером')
         game.send(command)
         store.event('Консоль · ' + command[:160])
@@ -84,15 +107,13 @@ def action(d):
             game.cfg[k] = d[k]
         store.event('Обновлены настройки')
     elif op in ('read','write'):
-        if name not in CONFIGS or not (GAME/name).is_file() or not (GAME/name).resolve().is_relative_to(GAME):
-            raise ValueError('Файл недоступен')
         if op == 'read':
-            return {'text': (GAME/name).read_text()}
+            return configuration.read(GAME, name)
         if game.proc or game.job:
             raise ValueError('Перед изменением файла выключи сервер')
-        write((GAME/name).with_suffix('.yml.bak'), (GAME/name).read_text())
-        write(GAME/name, d['text'])
+        result = configuration.save(GAME, name, d['text'], d.get('revision'))
         store.event('Изменён файл · ' + name)
+        return result
     elif op == 'password':
         if not isinstance(d['password'], str) or len(d['password']) < 8:
             raise ValueError('Нужно не менее 8 знаков')
@@ -104,20 +125,8 @@ def action(d):
     return {}
 
 
-class HttpsPanel(ThreadingHTTPServer):
+class HttpsPanel(HttpPanel):
     """Only for the private Docker network shared with Caddy."""
-    # Limit simultaneous requests independently of the LAN and Paper listeners.
-    slots = threading.BoundedSemaphore(32)
-
-    def verify_request(self, request, client_address):
-        request.settimeout(20)
-        return self.slots.acquire(False)
-
-    def process_request_thread(self, request, client_address):
-        try:
-            super().process_request_thread(request, client_address)
-        finally:
-            self.slots.release()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -144,12 +153,13 @@ class Handler(BaseHTTPRequestHandler):
     def send(self, data, status=200, mime='application/json', cookie=None, cache='no-store', csp=assets.POLICY):
         if not isinstance(data, bytes):
             data = json.dumps(data, ensure_ascii=False).encode()
-        compress = mime == 'application/json' and len(data) >= 2048 and not self.server.internal
+        public_text = mime.startswith('text/') or mime in ('application/javascript', 'image/svg+xml')
+        compress = (public_text or mime == 'application/json') and len(data) >= 2048 and not self.server.internal
         self.send_response(status)
         if compress:
             self.send_header('Vary', 'Accept-Encoding')
-            if 'gzip' in self.headers.get('Accept-Encoding', '').replace(' ', '').split(','):
-                data = gzip.compress(data, compresslevel=2)
+            if 'gzip' in self.headers.get('Accept-Encoding', '').lower().replace(' ', '').split(','):
+                data = assets.compressed(data) if public_text else gzip.compress(data, compresslevel=2)
                 self.send_header('Content-Encoding', 'gzip')
         self.send_header('Content-Type', mime + ('; charset=utf-8' if mime.startswith(('text/', 'application/')) else ''))
         self.send_header('Content-Length', str(len(data)))
@@ -175,6 +185,27 @@ class Handler(BaseHTTPRequestHandler):
         key = cookies[self.session_name].value if self.session_name in cookies else ''
         key = self.session_key(key)
         return key if sessions.get(key, 0) > time.time() else None
+
+    def sign_in(self, password):
+        # Bound scrypt memory and serialize attempts per listener. Slow password
+        # checks must not delay the game heartbeat or hold LOCK while sending.
+        with login_slots[self.https]:
+            now = time.time()
+            recent = failures[self.https]
+            recent[:] = [x for x in recent if now-x < 60]
+            if len(recent) >= 8:
+                return dict(data={'error':'Подожди минуту'}, status=429)
+            path = ROOT/'admin.hash'
+            encoded = path.read_text()
+            ok = isinstance(password, str) and matches(password, encoded)
+            with LOCK:
+                if not ok or encoded != path.read_text():
+                    recent.append(now)
+                    return dict(data={'error':'Неверный пароль'}, status=401)
+                token = secrets.token_urlsafe(32)
+                sessions.clear()
+                sessions[self.session_key(token)] = now + 12*3600
+                return dict(data={}, cookie=token)
 
     def do_HEAD(self):
         self.do_GET()
@@ -258,11 +289,13 @@ class Handler(BaseHTTPRequestHandler):
             asset = assets.lookup(self.path)
             return self.send(**asset) if asset else self.send({},404)
         if not self.session():
-            if self.path == '/api/session':
+            if self.path == '/api/session' or self.path in SESSION_VIEWS:
                 return self.send(None)
             return self.send({'error':'Нужен вход'},401)
         if self.path == '/api/completions':
             return self.send(game.completions())
+        if self.path == '/api/paper':
+            return self.send(game.paper.view(game, archives()))
         if self.path in ('/api/caimack', '/api/caimack?refresh=1'):
             return self.send(game.caimack.catalog(refresh='?' in self.path))
         if self.path.startswith('/api/caimack/audio/'):
@@ -311,10 +344,12 @@ class Handler(BaseHTTPRequestHandler):
                         pass
             return self.send({},404)
         with LOCK:
-            if self.path in ('/api/state', '/api/session'):
-                data = game.state()
+            if self.path in ('/api/state', '/api/session') or self.path in SESSION_VIEWS:
+                data = game.state(SESSION_VIEWS[self.path]) if self.path in SESSION_VIEWS else game.state()
                 if self.https:
                     data['gameAddress'] = GAME_DOMAIN
+                else:
+                    data['gamePort'] = GAME_PORT
             elif self.path == '/api/rules':
                 data = game.rules.view()
             elif self.path == '/api/map':
@@ -336,7 +371,8 @@ class Handler(BaseHTTPRequestHandler):
                         game.start()
                     else:
                         game.task('sleep')
-                    return self.send({'message': 'Chank 4 · ' + game.status()})
+                    status = game.status()
+                return self.send({'message': 'Chank 4 · ' + status})
             if self.path == '/backup':
                 before = set(archives())
                 game.task('backup')
@@ -346,73 +382,98 @@ class Handler(BaseHTTPRequestHandler):
                 if not created:
                     raise ValueError('Нет новой резервной копии')
                 return self.send({'message':next(iter(created)).name})
-        if not secrets.compare_digest(key, game.token):
+        with LOCK:
+            allowed = secrets.compare_digest(key, game.token)
+            if allowed and self.path == '/heartbeat':
+                result = game.heartbeat_data(d)
+            elif allowed and self.path == '/access':
+                result = {'allowed':game.store.allowed(d['name']),
+                          'pending':game.store.member(d['name']).get('pending',True)}
+            else:
+                result = None
+        if not allowed:
             return self.send({},403)
-        if self.path == '/heartbeat':
-            return self.send(game.heartbeat_data(d))
-        if self.path == '/access':
-            with LOCK:
-                return self.send({'allowed':game.store.allowed(d['name']),
-                                  'pending':game.store.member(d['name']).get('pending',True)})
+        if result is not None:
+            return self.send(result)
         if self.path == '/login':
-            return self.send({'ok':game.store.authenticate(d['name'],d['password'],d['code'])})
+            ok = game.store.authenticate(d['name'], d['password'], d['code'],
+                                         active=lambda: secrets.compare_digest(key, game.token))
+            return self.send({'ok':ok})
         self.send({},404)
 
-    def do_POST(self):
-        if not self.proper_proxy():
-            return self.send({}, 403)
+    def read_json(self, length):
+        body = self.rfile.read(length)
+        if len(body) != length:
+            raise ValueError('Получено неполное сообщение')
+        data = json.loads(body)
+        if not isinstance(data, dict):
+            raise ValueError('Ожидается объект JSON')
+        return data
+
+    def reject_post(self, status, message=None):
+        # Closing with unread bytes can reset TCP before a Windows client gets
+        # the 4xx. Send the denial first, then discard at most one small buffer.
+        self.close_connection = True
+        self.send({'error': message} if message else {}, status)
+        self.connection.settimeout(.1)
         try:
-            length = int(self.headers.get('Content-Length',0))
+            self.rfile.read1(64 * 1024)
+        except OSError:
+            pass
+
+    def do_POST(self):
+        try:
+            if not self.proper_proxy():
+                return self.reject_post(403)
+            lengths = self.headers.get_all('Content-Length', [])
+            if (self.headers.get_all('Transfer-Encoding') or len(lengths) != 1
+                    or not re.fullmatch('[0-9]{1,9}', lengths[0])):
+                return self.reject_post(400, 'Неверный размер сообщения')
+            length = int(lengths[0])
             upload = not self.server.internal and self.path == '/api/discs'
             painting = not self.server.internal and self.path == '/api/paintings'
             if not upload and not 0 < length <= (paintings.MAX_BYTES if painting else 511999):
-                raise ValueError('Неверный размер')
+                return self.reject_post(400, 'Неверный размер')
             if self.server.internal:
-                return self.internal(json.loads(self.rfile.read(length)))
+                return self.internal(self.read_json(length))
             scheme = 'https://' if self.https else 'http://'
             mime = 'audio/mpeg' if upload else 'application/octet-stream' if painting else 'application/json'
-            if (self.headers.get_content_type() != mime or
+            if (len(self.headers.get_all('Content-Type', [])) != 1 or self.headers.get_content_type() != mime or
+                len(self.headers.get_all('Host', [])) != 1 or
                 self.headers.get('Host') not in self.server.allowed_hosts or
                 self.headers.get_all('Origin') != [scheme + self.headers.get('Host', '')]):
-                return self.send({},403)
+                return self.reject_post(403)
             if self.path != '/api/login' and not self.session():
-                return self.send({'error':'Нужен вход'},401)
+                return self.reject_post(401, 'Нужен вход')
             if painting:
+                if game.job == 'switching':
+                    raise ValueError('Дождись завершения смены версии')
                 self.connection.settimeout(30)
                 data = self.rfile.read(length)
                 if len(data) != length:
                     raise ValueError('Загрузка прервана')
                 return self.send(game.paintings.add(data, unquote(self.headers.get('X-Title', ''), errors='strict'),
-                                                    self.session))
+                                                    lambda: self.session() and game.job != 'switching'))
             if upload:
                 self.connection.settimeout(30)
                 return self.send(game.discs.upload(self.rfile, length,
                     unquote(self.headers.get('X-Title', ''), errors='strict'),
                     unquote(self.headers.get('X-Artist', ''), errors='strict'), self.session))
-            d = json.loads(self.rfile.read(length))
+            d = self.read_json(length)
+            if self.path == '/api/login':
+                return self.send(**self.sign_in(d.get('password')))
             with LOCK:
-                if self.path == '/api/login':
-                    now = time.time()
-                    recent = failures[self.https]
-                    recent[:] = [x for x in recent if now-x < 60]
-                    if len(recent) >= 8:
-                        return self.send({'error':'Подожди минуту'},429)
-                    password = d.get('password')
-                    if not isinstance(password, str) or not matches(password, (ROOT/'admin.hash').read_text()):
-                        recent.append(now)
-                        return self.send({'error':'Неверный пароль'},401)
-                    token = secrets.token_urlsafe(32)
-                    sessions.clear()
-                    sessions[self.session_key(token)] = now + 12*3600
-                    return self.send({}, cookie=token)
                 key = self.session()
-                if not key:
-                    return self.send({'error':'Нужен вход'},401)
-                if self.path == '/api/logout':
-                    sessions.pop(key,None)
-                    return self.send({},cookie='')
-                if self.path == '/api/action':
-                    return self.send(action(d))
+                if key and self.path == '/api/logout':
+                    sessions.pop(key, None)
+                if key and self.path == '/api/action':
+                    result = action(d)
+            if not key:
+                return self.send({'error':'Нужен вход'},401)
+            if self.path == '/api/logout':
+                return self.send({},cookie='')
+            if self.path == '/api/action':
+                return self.send(result)
             if self.path == '/api/verify':
                 return self.send(game.inspect(d['name']))
             if self.path == '/api/caimack/import':
@@ -421,8 +482,15 @@ class Handler(BaseHTTPRequestHandler):
                 game.delivery.give(game, 'disc' if self.path == '/api/discs/give' else 'painting', d['id'], d['name'])
                 return self.send({})
             self.send({},404)
-        except (ValueError, KeyError, TypeError, AttributeError, OSError, RecursionError) as exc:
-            self.send({'error':str(exc)},400)
+        except (TimeoutError, ConnectionError):
+            self.close_connection = True
+        except (KeyError, TypeError, AttributeError, RecursionError, UnicodeError, json.JSONDecodeError):
+            self.reject_post(400, 'Проверь поля запроса')
+        except ValueError as exc:
+            self.reject_post(400, str(exc))
+        except OSError as exc:
+            print('Panel I/O:', exc)
+            self.reject_post(500, 'Операция недоступна. Проверь хранилище и журнал сервера')
 
 
 def serve(server, internal=False):
@@ -445,9 +513,9 @@ if __name__ == '__main__':
         del password
     signal.signal(signal.SIGTERM, lambda *_: done.set())
     signal.signal(signal.SIGINT, lambda *_: done.set())
-    serve(ThreadingHTTPServer(('127.0.0.1',8766),Handler),True)
+    serve(HttpPanel(('127.0.0.1',8766),Handler),True)
     serve(Proxy(('0.0.0.0',25565),Gate))
-    serve(ThreadingHTTPServer(('0.0.0.0',8414),Handler))
+    serve(HttpPanel(('0.0.0.0',8414),Handler))
     if PANEL_DOMAIN:
         serve(HttpsPanel(('0.0.0.0',8416),Handler))
     if LAN:
@@ -459,12 +527,11 @@ if __name__ == '__main__':
     voice.start(game, done)
     threading.Thread(target=game.tick,daemon=True).start()
     if game.cfg['mode'] == 'running' or (not game.store.path.exists() and os.getenv('EULA') == 'true'):
-        game.start()
+        try:
+            game.start()
+        except (OSError, ValueError) as exc:
+            game.fault = str(exc)
+            game.cfg['mode'] = 'off'
+            game.store.event('Запуск заблокирован · ' + game.fault)
     done.wait()
-    with LOCK:
-        game.closing = True
-        stopping = game.proc if not game.job else None
-    if stopping:
-        game.request_stop(stopping)
-    while game.proc or game.job:
-        time.sleep(.2)
+    game.shutdown()

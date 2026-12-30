@@ -135,7 +135,7 @@
 }
 .backup-row .archive-icon.saved {
   border-color: #6d5632;
-  color: #ffda84;
+  color: var(--notice);
   background: #362e21;
 }
 .backup-row strong {

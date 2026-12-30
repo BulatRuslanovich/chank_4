@@ -116,7 +116,7 @@ export function Sky() {
       await run({ op: 'command', text: command }, 'Команда отправлена')
       setCustom(false)
     } catch (e) {
-      notify(message(e))
+      notify(message(e), 'error')
     }
   }
   return (
@@ -177,7 +177,7 @@ export function Sky() {
           >
             <label>
               Игровое время
-              <input type="time" name="time" required autoFocus defaultValue={gameClock(s.time)} />
+              <input type="time" name="time" required data-initial-focus defaultValue={gameClock(s.time)} />
             </label>
             <button className="primary" disabled={disabled}>
               Установить

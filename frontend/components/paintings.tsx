@@ -5,7 +5,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Gift, Images, Trash2, Upload } from 'lucide-react'
 import { draw, type Painting } from '@/lib/painting'
 import { message } from '@/lib/api'
-import { Empty, Form, Modal, usePanel } from './ui'
+import { Empty, FilePicker, Form, Modal, usePanel } from './ui'
 import { GiveItem, useRecipients } from './give-item'
 import { ArtEditor, uploadPainting, useGallery } from './art-editor'
 
@@ -35,21 +35,16 @@ function NewPainting({ close }: { close: () => void }) {
         }}
       >
         <div className="row wrap art-fields">
-          <label>
-            PNG, JPEG или WebP до 16 МБ
-            <input
-              type="file"
-              required
-              accept="image/png,image/jpeg,image/webp"
-              disabled={busy}
-              onChange={(e) => {
-                const next = e.target.files?.[0]
-                setData(null)
-                setFile(next)
-                setTitle(next?.name.replace(/\.[^.]+$/, '').slice(0, 100) || '')
-              }}
-            />
-          </label>
+          <FilePicker
+            label="PNG, JPEG или WebP до 16 МБ"
+            accept="image/png,image/jpeg,image/webp"
+            disabled={busy}
+            onSelect={(next) => {
+              setData(null)
+              setFile(next)
+              setTitle(next?.name.replace(/\.[^.]+$/, '').slice(0, 100) || '')
+            }}
+          />
           <label>
             Название
             <input

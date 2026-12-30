@@ -1,0 +1,35 @@
+name: chank4-lab
+services:
+  server:
+    build: .
+    image: chank4-lab:test
+    user: "1000:1000"
+    init: true
+    stop_grace_period: 4m
+    mem_limit: 6g
+    cpus: 4
+    pids_limit: 400
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    read_only: true
+    tmpfs:
+      - /tmp:size=512m,mode=1777
+    environment:
+      TZ: Europe/Moscow
+      HOME: /state
+      CHANK_PANEL_PORT: "28414"
+      CHANK_GAME_PORT: "35565"
+      EULA: "${CHANK_TEST_EULA:-false}"
+    ports:
+      - "127.0.0.1:28414:8414"
+      - "127.0.0.1:35565:25565"
+      - "127.0.0.1:34454:24455/udp"
+    volumes:
+      - sandbox:/state
+    healthcheck:
+      test: ["CMD", "python3", "/app/panel/control.py", "check"]
+      interval: 10s
+      timeout: 5s
+      start_period: 10s
+volumes:
+  sandbox:
