@@ -28,6 +28,8 @@ RUN python3 bundle.py
 
 COPY --from=plugin /build/target/chank.jar /app/Chank.jar
 COPY panel/ panel/
+# Source checkouts can use a restrictive umask. The runtime has no root access.
+RUN chmod -R a+rX panel presets
 RUN --mount=type=bind,source=tests,target=/app/tests \
     --mount=type=bind,source=plugin/src/main/resources,target=/app/plugin/src/main/resources \
     PYTHONPATH=panel python3 -m unittest discover -s tests -v

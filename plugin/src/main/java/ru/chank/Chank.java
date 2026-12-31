@@ -24,6 +24,7 @@ import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class Chank extends JavaPlugin implements Listener {
+    private final SkinLinks skinLinks = new SkinLinks();
     private final PanelClient panel = new PanelClient();
     private final Access access = new Access(panel);
     private final AtomicBoolean sending = new AtomicBoolean();
@@ -55,6 +56,7 @@ public final class Chank extends JavaPlugin implements Listener {
         Bukkit.getPluginManager().registerEvents(atlas, this);
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event ->
             CommandCatalog.schedule(this, event.registrar().getDispatcher().getRoot()));
+        getCommand("lolyskin").setExecutor(skinLinks);
         getCommand("atlas").setExecutor(atlas);
         Bukkit.getScheduler().runTaskTimer(this, atlas::navigate, 10, 10);
         getCommand("chank").setExecutor(style);
@@ -82,6 +84,7 @@ public final class Chank extends JavaPlugin implements Listener {
     }
 
     @EventHandler public void leave(PlayerQuitEvent e) {
+        skinLinks.leave(e.getPlayer());
         voiceMutes.remove(e.getPlayer().getUniqueId());
     }
 
@@ -182,6 +185,7 @@ public final class Chank extends JavaPlugin implements Listener {
         connected.forEach(p -> players.add(player(p)));
         var world = Bukkit.getWorlds().getFirst();
         data.add("players", players);
+        data.add("skinRequests", skinLinks.requests());
         data.addProperty("tps", Math.min(20, Bukkit.getTPS()[0]));
         data.addProperty("mspt", Bukkit.getAverageTickTime());
         data.addProperty("time", world.getTime());
@@ -231,6 +235,7 @@ public final class Chank extends JavaPlugin implements Listener {
             if (allow.has(p.getName())) syncVoice(p);
             else p.kick(Component.text("Доступ отозван"));
         }
+        skinLinks.apply(policy.getAsJsonObject("skinLinks"), allow);
         style.colors = policy.getAsJsonObject("colors");
         atlas.sync(policy.getAsJsonArray("pins"));
         if (generation != null && policy.has("chunky") && policy.get("chunky").isJsonObject())

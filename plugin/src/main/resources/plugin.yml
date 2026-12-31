@@ -1,8 +1,8 @@
 name: Chank
-version: '1.7'
+version: '1.8'
 main: ru.chank.Chank
 api-version: '26.2'
-softdepend: [Chunky, MiniMOTD]
+softdepend: [Chunky, MiniMOTD, SkinsRestorer]
 description: Chank 4 private access and telemetry
 commands:
   chank:
@@ -11,3 +11,6 @@ commands:
   atlas:
     description: Выбрать метку Верхнего мира или отключить указатель
     usage: /atlas [stop]
+  lolyskin:
+    description: Одноразовая ссылка для установки скина из LolyMC
+    usage: /lolyskin

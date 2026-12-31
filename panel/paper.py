@@ -13,7 +13,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import build_opener, HTTPRedirectHandler, Request
 from zipfile import BadZipFile, ZipFile
 
-UA = 'Chank4/1.7 (https://github.com/BulatRuslanovich/chank_4)'
+UA = 'Chank4/1.8 (https://github.com/BulatRuslanovich/chank_4)'
 API = 'https://fill.papermc.io/v3/projects/paper'
 DEFAULT = '26.3'
 # Values from the official server distribution's version.json. Only add releases
@@ -22,7 +22,7 @@ RELEASES = {
     '26.3': dict(protocol=777, data=5023, java=25),
     '26.2': dict(protocol=776, data=4903, java=25),
 }
-CHANK = '1.7'
+CHANK = '1.8'
 SKINS = {
     'version': '15.12.7', 'minecraft': ('26.2', '26.3'),
     'url': 'https://cdn.modrinth.com/data/TsLS8Py5/versions/kDI5xf0m/SkinsRestorer.jar',

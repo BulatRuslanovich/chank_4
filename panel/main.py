@@ -443,6 +443,15 @@ class Handler(BaseHTTPRequestHandler):
                 self.headers.get('Host') not in self.server.allowed_hosts or
                 self.headers.get_all('Origin') != [scheme + self.headers.get('Host', '')]):
                 return self.reject_post(403)
+            if self.path == '/api/lolymc/skin':
+                # No admin cookies, passwords, arbitrary URLs or console commands.
+                auth = self.headers.get_all('Authorization', [])
+                if not self.https or len(auth) != 1 or length > 512 or 'Cookie' in self.headers:
+                    return self.reject_post(403)
+                body = self.read_json(length)
+                with LOCK:
+                    queued = game.skin_links.submit(game, auth[0], body)
+                return self.send({'queued': queued}, 202 if queued else 403)
             if self.path != '/api/login' and not self.session():
                 return self.reject_post(401, 'Нужен вход')
             if painting:

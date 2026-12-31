@@ -30,6 +30,7 @@ from versions import START_TIMEOUT, Versions
 from world_slot import WorldRestore, WorldSlot
 import world_version
 from profiles import color
+from skin_links import SkinLinks
 from store import APP, GAME, LOCK, NAME, ROOT, Store, write
 
 BACKUPS = ROOT / 'backups'
@@ -111,6 +112,7 @@ class Game:
         restored = WorldRestore(GAME).recover()
         GAME.mkdir(exist_ok=True)
         BACKUPS.mkdir(exist_ok=True)
+        self.skin_links = SkinLinks()
         self.store = Store(ROOT / 'panel.json')
         self.generation = Generation(ROOT / 'generation.json', self.store)
         self.discs = Discs(GAME / 'plugins/CustomDiscs', self.store)
@@ -195,6 +197,7 @@ class Game:
                 raise ValueError('Сервер уже запущен или занят')
             jar = self.prepare(upgrading)
             self.fault = ''
+            self.skin_links = SkinLinks()
             self.token = secrets.token_hex(32)
             self.ready.clear()
             p = self.proc = subprocess.Popen(
@@ -222,6 +225,7 @@ class Game:
             self.proc = None
             self.ready.set()
             self.heartbeat = 0
+            self.skin_links = SkinLinks()
             self.token = secrets.token_hex(32)
             self.snapshot = {}
             try:
@@ -248,6 +252,7 @@ class Game:
         self.proc.stdin.flush()
 
     def disconnect(self, name):
+        self.skin_links.links.pop(name, None)
         peer = self.peers.get(name)
         if peer:
             try:
@@ -285,7 +290,8 @@ class Game:
                 self.active = self.heartbeat
             self.ready.set()
             members = self.cfg['members']
-            return {'delivery': delivery, 'chunky': command, 'pins': [p for p in self.atlas.pins.values() if p['shared']],
+            return {'skinLinks': self.skin_links.exchange(self, data.get('skinRequests')),
+                    'delivery': delivery, 'chunky': command, 'pins': [p for p in self.atlas.pins.values() if p['shared']],
                     'colors': {n: color(n, m) for n, m in members.items()},
                     'muted': [n for n in members if members[n]['muted']],
                     'allow': {n: True for n in members if self.store.allowed(n) and not members[n]['pending']}}

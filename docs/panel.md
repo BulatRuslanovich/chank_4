@@ -19,3 +19,9 @@ Use **Ctrl/Cmd + K** to search by section or plugin. Use the bottom bar on mobil
 | Media | Upload MP3 up to 50 MiB or import MP3/FLAC from Caimack. Give discs and paintings to connected players. |
 
 Voice and discs require a matching [Simple Voice Chat client](https://modrinth.com/mod/simple-voice-chat). Use `/chank` for player stats and `/atlas stop` to end navigation.
+
+## LolyMC skins
+
+Enable SkinsRestorer in Plugins and use a server with [public HTTPS](server.md#network). After joining, run `/lolyskin` and click the private copy action. In LolyMC use **Профили → Применить на сервере → Вставить ссылку** with the same nickname. Verify the panel hostname before confirming. Remain in game until SkinsRestorer replies. A link expires after three minutes, on replacement or on disconnect.
+
+On a LAN-only installation players can paste LolyMC's generated `/skin url` command directly into Minecraft if SkinsRestorer permits it. The server needs internet access to resolve the texture. See the [SkinsRestorer player guide](https://skinsrestorer.net/docs/features/skin-upload).
